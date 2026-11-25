@@ -422,3 +422,7 @@ body.dragging .drop-hint { border-color: var(--accent); background: rgba(63, 209
 .scrub-tip .t { position: absolute; left: 6px; bottom: 6px; padding: 0 5px; border-radius: 3px; background: rgba(0, 0, 0, .7);
   font: 11px var(--mono); color: #fff; }
 #speed { padding: 3px 6px; font-size: 12px; }
+
+#instagram-length { width: 4.5em; }
+[data-act="feature"][aria-pressed="true"] { border-color: var(--candidate); color: var(--candidate); }
+#composition.pick-subject { cursor: crosshair; }

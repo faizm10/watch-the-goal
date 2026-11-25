@@ -100,7 +100,7 @@ class Project:
         with self.lock:
             self.sources, self.clips, self.order, self.exports = [], {}, [], []
             self.history.clear()
-            self.settings.update(template="plain", title="")
+            self.settings.update(template="plain", title="", music="", featured_clip=None)
             self.save()
 
     # ------------------------------------------------------------- sources
@@ -256,13 +256,20 @@ class Project:
             before = (clip["start"], clip["end"])
             if "expected" in fields and list(before) != fields["expected"]:
                 raise ProjectError("This clip changed. Request a new proposal.")
-            if "crop" in fields:
-                crop = fields["crop"]
-                if crop is not None and (not isinstance(crop, (int, float)) or not 0 <= crop <= 1):
-                    raise ProjectError("Crop position must be between 0 and 1.")
-                clip["crop"] = crop
+            if "crop" in fields or "crop_end" in fields:
+                for key in ("crop", "crop_end"):
+                    if key not in fields:
+                        continue
+                    crop = fields[key]
+                    if crop is not None and (isinstance(crop, bool) or not isinstance(crop, (int, float))
+                                             or not 0 <= crop <= 1):
+                        raise ProjectError("Crop position must be between 0 and 1.")
+                    clip[key] = crop
+                if clip.get("crop") is None:
+                    clip["crop_end"] = None
                 clip["edited"] = True
             if "status" in fields:
+                clip["selection_edited"] = True
                 if fields["status"] not in STATUSES:
                     raise ProjectError(f"Status must be one of {', '.join(STATUSES)}")
                 clip["status"] = fields["status"]
@@ -295,6 +302,17 @@ class Project:
                     if not clip or (clip["start"], clip["end"]) != after:
                         continue
                     clip["start"], clip["end"] = before
+                elif kind == "story":
+                    changed, order = before
+                    for key, (status, start, end, edited) in changed.items():
+                        current = self.clips.get(key)
+                        if (current and not current.get("selection_edited")
+                                and (current["status"], current["start"], current["end"]) == after[key]):
+                            current.update(status=status, start=start, end=end,
+                                           edited=edited or "crop" in current)
+                    present = set(order).intersection(self.order)
+                    restored = iter(i for i in order if i in present)
+                    self.order = [next(restored) if i in present else i for i in self.order]
                 elif kind == "status":
                     # Only clips still as the edit left them; the user may have changed some since.
                     still = [c for c in before if c in self.clips and self.clips[c]["status"] == after[c]]
@@ -382,7 +400,8 @@ class Project:
                      if self.clips[cid]["source_id"] == source_id
                      and self.clips[cid]["origin"] == "detected"
                      and self.clips[cid]["status"] == "candidate"
-                     and not self.clips[cid]["edited"]]
+                     and not self.clips[cid]["edited"]
+                     and cid != self.settings.get("featured_clip")]
             for cid in stale:
                 self.order.remove(cid)
                 del self.clips[cid]
@@ -432,6 +451,99 @@ class Project:
                 self.save()
             left = sum(1 for c in pool if c["status"] == "candidate")
             return {"kept": kept, "seconds": round(total, 1), "left": left}
+
+    def feature_clip(self, clip_id: str | None) -> None:
+        with self.lock:
+            if clip_id is not None:
+                self.clip(clip_id)
+            self.settings["featured_clip"] = clip_id
+            self.save()
+
+    def instagram_story(self, target: float) -> dict:
+        """Build around the featured finish while leaving existing trims intact."""
+        with self.lock:
+            imported = [c for c in self.reel() if c["origin"] == "short-clip"
+                        and not c.get("edited") and not c.get("selection_edited")]
+            kept = [c for c in self.reel() if c not in imported]
+            pool = imported + [self.clips[cid] for cid in self.order
+                    if self.clips[cid]["status"] == "candidate"
+                    and not self.clips[cid].get("edited")
+                    and (self.clips[cid].get("review") or {}).get("label") != "other"]
+            pinned = self.clips.get(self.settings.get("featured_clip"))
+            if pinned and pinned["status"] == "candidate" and pinned not in pool:
+                pool.append(pinned)
+            if not pool and pinned not in kept:
+                return {"kept": [], "seconds": round(sum(c["end"] - c["start"] for c in kept), 1), "left": 0}
+
+            def strength(clip):
+                review = clip.get("review") or {}
+                call = next((row["label"] for row in self.source(clip["source_id"]).get("calls", [])
+                             if row.get("clip_id") == clip["id"]), None)
+                label = call or review.get("label")
+                return (label != "goal", clip.get("rank") or 9999, self._sort_key(clip))
+
+            pool.sort(key=strength)
+            present = kept + pool
+            feature = pinned if pinned in present else min(present, key=strength)
+            candidates = [c for c in pool if c is not feature]
+            before_order = list(self.order)
+            changed, after = {}, {}
+            total = sum(c["end"] - c["start"] for c in kept)
+
+            def include(clip, start, end):
+                nonlocal total
+                changed.setdefault(clip["id"], (clip["status"], clip["start"], clip["end"], clip["edited"]))
+                clip.update(start=start, end=end, status="kept", edited=True)
+                after[clip["id"]] = ("kept", start, end)
+                total += end - start
+
+            for clip in imported:
+                changed[clip["id"]] = ("kept", clip["start"], clip["end"], clip["edited"])
+                after[clip["id"]] = ("candidate", clip["start"], clip["end"])
+                clip["status"] = "candidate"
+
+            def bounds(clip, seconds):
+                trim = clip.get("suggested_trim") or {}
+                anchor = trim.get("anchor")
+                if anchor is None:
+                    anchor = clip.get("anchor")
+                start, end = clip["start"], clip["end"]
+                if anchor is None or not start <= anchor <= end:
+                    return start, min(end, start + seconds)
+                end = min(end, anchor + min(3.5, seconds / 3))
+                return max(start, end - seconds), end
+
+            if feature in pool:
+                # With no supporting plays, retain up to 21 seconds of the main play.
+                available = max(6, target - total - (4 if candidates else 0))
+                start, end = ((feature["start"], feature["end"]) if feature["edited"]
+                              else bounds(feature, min(21, available)))
+                include(feature, start, end)
+
+            hook = None
+            if (candidates and target - total >= 1.8
+                    and len(kept) + sum(v[0] == "kept" for v in after.values()) < 4):
+                hook = candidates.pop(0)
+                anchor = hook.get("anchor") or (hook.get("suggested_trim") or {}).get("anchor")
+                start = hook["start"] if anchor is None else max(hook["start"], min(hook["end"] - 1.8, anchor - 1.8))
+                include(hook, start, min(hook["end"], start + 1.8))
+            for clip in candidates:
+                if len(kept) + sum(v[0] == "kept" for v in after.values()) >= 4 or target - total < 2:
+                    break
+                start, end = bounds(clip, min(10, target - total))
+                if end - start >= MIN_CLIP_SECONDS:
+                    include(clip, start, end)
+
+            middle = [c for c in self.reel() if c is not feature and c is not hook]
+            ordered = ([hook] if hook else []) + middle + [feature]
+            slots = iter(c["id"] for c in ordered)
+            self.order = [next(slots) if self.clips[cid]["status"] == "kept" else cid for cid in self.order]
+            if changed or self.order != before_order:
+                self.history.append(("story", None, (changed, before_order), after))
+                self.save()
+            selected = [cid for cid, (status, _, _) in after.items() if status == "kept"]
+            return {"kept": selected, "seconds": round(total, 1),
+                    "left": len(pool) - len(selected), "reordered": self.order != before_order}
 
     def reel(self) -> list[dict]:
         return [self.clips[cid] for cid in self.order if self.clips[cid]["status"] == "kept"]

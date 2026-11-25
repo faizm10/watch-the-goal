@@ -99,10 +99,14 @@
           <option value="all">every suggestion</option>
         </select>
       </div>
+      <div id="instagram-controls" class="row auto-row" hidden>
+        <button id="instagram-build" class="btn small" data-help="Use ranked suggestions to build toward the featured play. Undo restores the previous reel.">Build Reel</button>
+        <label class="muted">Target <input id="instagram-length" type="number" min="12" max="90" required value="32" aria-label="Instagram Reel target in seconds"> s</label>
+      </div>
       <ol id="reel-list" class="reel-list"></ol>
       <div class="export-box">
         <div class="row"><label for="template-select" class="muted">Template</label>
-          <select id="template-select"><option value="plain">Original footage</option><option value="recap">Match recap</option></select>
+          <select id="template-select"><option value="plain">Original footage</option><option value="recap">Match recap</option><option value="instagram">Instagram Reel</option></select>
         </div>
         <button class="btn small" id="details-btn" data-help="Set the opening title and per-recording scores." hidden>Edit title &amp; scoreboards</button>
         <div class="row">
@@ -125,12 +129,14 @@
   </main>
 
   <dialog id="recap-dialog" class="goal-dialog">
-    <form id="recap-form"><h3>Match recap</h3>
-      <label>Opening title <input id="recap-title" maxlength="64" placeholder="Optional · 2-second card"></label>
+    <form id="recap-form"><h3 id="recap-heading">Match recap</h3>
+      <label>Match title <input id="recap-title" maxlength="64" placeholder="Optional"></label>
+      <label id="recap-music-row" hidden>Music bed <input id="recap-music" type="text" placeholder="Optional local MP3, WAV, or M4A path"></label>
+      <p id="recap-music-hint" class="muted" hidden>Music is mixed at export. The preview plays match audio.</p>
       <p class="muted">Each recording has its own scoreboard. Leave fields blank to omit them.</p>
       <div id="recap-sources"></div>
       <div class="row"><span class="spacer"></span><button type="button" class="btn" id="recap-cancel">Cancel</button>
-      <button class="btn primary">Save recap</button></div>
+      <button class="btn primary">Save details</button></div>
     </form>
   </dialog>
   <dialog id="goal-dialog" class="goal-dialog">

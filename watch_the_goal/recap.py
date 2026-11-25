@@ -7,6 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 TITLE_SECONDS = 2
+REEL_TITLE_SECONDS = 1.8
 FONT = Path(__file__).parent / "assets" / "Barlow-SemiBold.ttf"
 
 
@@ -29,7 +30,7 @@ def artwork(kind: str, size: tuple[int, int], text: str) -> bytes:
     draw = ImageDraw.Draw(image)
     unit = min(w, h)
     margin, pad = round(unit * .045), round(unit * .018)
-    font_size = round(unit * (.096 if title else .036))
+    font_size = round(unit * (.096 if title else .054 if kind == "reel-title" else .036))
     font = ImageFont.truetype(str(FONT), font_size)
     width = draw.textlength(text, font=font)
     max_width = w - 2 * (margin + pad)
@@ -41,10 +42,11 @@ def artwork(kind: str, size: tuple[int, int], text: str) -> bytes:
         draw.text((margin, y), text, font=font, anchor="lm", fill="#f4f6ef")
     elif text:
         right = margin + 2 * pad + draw.textlength(text, font=font)
-        bottom = margin + round(unit * .066)
-        draw.rounded_rectangle((margin, margin, right, bottom), radius=8, fill="#101e1a")
-        draw.rectangle((margin, margin + 7, margin + 4, bottom - 7), fill="#42de93")
-        draw.text((margin + pad, (margin + bottom) / 2), text, font=font, anchor="lm", fill="#f4f6ef")
+        top = round(h * (.15 if kind == "reel-title" else .085)) if h > w else margin
+        bottom = top + round(unit * (.088 if kind == "reel-title" else .066))
+        draw.rounded_rectangle((margin, top, right, bottom), radius=8, fill="#101e1a")
+        draw.rectangle((margin, top + 7, margin + 4, bottom - 7), fill="#42de93")
+        draw.text((margin + pad, (top + bottom) / 2), text, font=font, anchor="lm", fill="#f4f6ef")
     buf = BytesIO()
     image.save(buf, format="PNG")
     return buf.getvalue()

@@ -407,7 +407,12 @@ class App:
 
     def export(self, layout: str = "auto") -> Job:
         with self.project.lock:
-            recap = self.project.settings.get("template") == "recap"
+            template = self.project.settings.get("template")
+            instagram = template == "instagram"
+            recap = template == "recap" or instagram
+            if instagram:
+                layout = "portrait"
+            music = self.project.settings.get("music", "") if instagram else ""
             title = self.project.settings.get("title", "") if recap else ""
             reel = self.project.reel()
             sources = {s["id"]: s for s in self.project.sources}
@@ -417,14 +422,15 @@ class App:
                 clips.append(ExportClip(
                     path=s["path"], start=c["start"], end=c["end"],
                     has_audio=s["info"]["has_audio"], width=s["info"]["width"], height=s["info"]["height"],
-                    crop=c.get("crop"), board=board_text(s.get("scoreboard", {})) if recap else "",
+                    crop=c.get("crop"), crop_end=c.get("crop_end"), board=board_text(s.get("scoreboard", {})) if recap else "",
                     label=f"clip {i + 1} ({s['name']} {fmt_time(c['start'])})",
                 ))
         out = self.project.workspace / "exports" / f"reel-{time.time_ns()}.mp4"
 
         def run(job: Job) -> dict:
             result = export_reel(clips, out, layout, self.project.workspace / "cache",
-                                 progress=lambda f, m: job.update(f, m), title=title)
+                                 progress=lambda f, m: job.update(f, m), title="" if instagram else title,
+                                 action_title=title if instagram else "", music=music)
             result["name"] = out.name
             result["created"] = time.time()
             result["layout"] = layout

@@ -32,7 +32,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from watch_the_goal.recap import TITLE_SECONDS
+from watch_the_goal.recap import REEL_TITLE_SECONDS, TITLE_SECONDS
 from watch_the_goal.project import Project  # noqa: E402
 from watch_the_goal.vision.frames import sample_frames  # noqa: E402
 
@@ -97,7 +97,7 @@ def match_time(reel: Path, t_reel: float, source: str, expected: float,
         else:
             fg = small(foreground(rf, sf.shape[1], sf.shape[0]))
         delta = np.abs(fg - small(sf))
-        diffs.append(float((delta[9:] if board else delta).mean()))
+        diffs.append(float((delta[14:] if board else delta).mean()))
         ts.append(t)
     if not diffs:
         return None, False, float("inf")
@@ -202,8 +202,16 @@ def main() -> int:
         d = c["end"] - c["start"]
         for edge, t_reel, t_src in (("start", offset + INSET, c["start"] + INSET),
                                     ("end", offset + d - INSET, c["end"] - INSET)):
+            crop = c.get("crop")
+            if crop is not None and c.get("crop_end") is not None:
+                u = (t_src - c["start"]) / d
+                crop += (c["crop_end"] - crop) * u * u * (3 - 2 * u)
+            template = settings.get("template")
+            board = template in ("recap", "instagram") and any(s.get("scoreboard", {}).values())
+            title = (template == "instagram" and i == 1 and t_reel < REEL_TITLE_SECONDS
+                     and settings.get("title"))
             got, clear, diff = match_time(args.reel, t_reel, s["path"], t_src, s["info"]["duration"],
-                                          c.get("crop"), settings.get("template") == "recap" and any(s.get("scoreboard", {}).values()))
+                                          crop, bool(board or title))
             row = {"clip": i, "source": s["name"], "edge": edge, "reel_t": round(t_reel, 2),
                    "expected_source_t": round(t_src, 2), "matched_source_t": None if got is None else round(got, 2),
                    "clear": clear, "difference": round(diff, 1)}

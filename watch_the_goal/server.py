@@ -19,6 +19,7 @@ from .media import MediaError, extract_frame
 from .pipeline import DETECTORS
 from .project import ProjectError
 from .vision.models import ModelUnavailable
+from .vision.framing import pan_from_point
 
 STATIC = Path(__file__).parent / "static"
 USER_ERRORS = (MediaError, ExportError, ProjectError, ModelUnavailable, review.ReviewError, ValueError, KeyError)
@@ -183,7 +184,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"peaks": peaks})
             if path == "/api/artwork":
                 kind = query["kind"][0]
-                if kind not in ("title", "board"):
+                if kind not in ("title", "board", "reel-title"):
                     raise ValueError("Unknown artwork")
                 text = query["text"][0]
                 if len(text) > 128:
@@ -275,9 +276,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(review.propose_edit(p, m.group(1), body.get("request")))
             if path == "/api/recap":
                 template = body.get("template")
-                if template not in ("recap", "plain"):
+                if template not in ("recap", "plain", "instagram"):
                     raise ValueError("Unknown template")
                 title = recap.clean_text(body.get("title", ""), 64)
+                music = body.get("music", "")
+                if not isinstance(music, str):
+                    raise ValueError("Music must be a local audio file path.")
+                if template == "instagram" and music:
+                    track = Path(music).expanduser()
+                    if not track.is_file() or track.suffix.lower() not in {".mp3", ".m4a", ".wav", ".flac", ".aac", ".ogg", ".opus"}:
+                        raise ValueError("Choose a local audio file such as MP3, WAV, or M4A.")
+                    music = str(track.resolve())
                 with p.lock:
                     updates = [(p.source(sid), {k: recap.clean_text(row.get(k, ""), limit)
                                 for k, limit in (("home", 28), ("away", 28), ("score", 12))})
@@ -285,8 +294,36 @@ class Handler(BaseHTTPRequestHandler):
                     for src, board in updates:
                         src["scoreboard"] = board
                     p.settings.update(template=template, title=title)
+                    if template == "instagram":
+                        p.settings["music"] = music
                     p.save()
                 return self.send_json({"ok": True})
+            if m := re.fullmatch(r"/api/clips/(\w+)/follow", path):
+                with p.lock:
+                    clip = p.clip(m.group(1))
+                    src = p.source(clip["source_id"])
+                    start, end = clip["start"], clip["end"]
+                    expected_crop = clip.get("crop"), clip.get("crop_end")
+                pan = pan_from_point(src["path"], start, end, float(body["x"]), float(body["y"]))
+                if pan is None:
+                    return self.send_json({"tracked": False})
+                with p.lock:
+                    current = p.clip(clip["id"])
+                    if (current.get("crop"), current.get("crop_end")) != expected_crop:
+                        raise ProjectError("Framing changed while tracking. Try again.")
+                    updated = p.update_clip(clip["id"], crop=pan[0], crop_end=pan[1], expected=[start, end])
+                return self.send_json({"tracked": True, "clip": updated})
+            if path == "/api/reel/feature":
+                clip_id = body.get("clip_id")
+                if clip_id is not None and not isinstance(clip_id, str):
+                    raise ValueError("Choose a valid clip to feature.")
+                p.feature_clip(clip_id)
+                return self.send_json({"ok": True})
+            if path == "/api/reel/instagram":
+                target = body.get("target", 32)
+                if isinstance(target, bool) or not isinstance(target, (int, float)) or not 12 <= target <= 90:
+                    raise ValueError("Instagram Reel target must be between 12 and 90 seconds.")
+                return self.send_json(p.instagram_story(target))
             if path == "/api/reel/auto":
                 target = body.get("target")
                 if target is not None and (isinstance(target, bool) or not isinstance(target, (int, float))
@@ -324,7 +361,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if m := re.fullmatch(r"/api/clips/(\w+)", path):
                 body = self.read_json()
-                allowed = {k: body[k] for k in ("start", "end", "status", "apply_trim", "crop", "expected") if k in body}
+                allowed = {k: body[k] for k in ("start", "end", "status", "apply_trim", "crop", "crop_end", "expected") if k in body}
                 return self.send_json({"clip": self.app.project.update_clip(m.group(1), **allowed)})
             return self.send_error_json("Not found", 404)
         except USER_ERRORS as exc:

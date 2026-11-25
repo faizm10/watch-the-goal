@@ -82,6 +82,28 @@ Developers and CI use a synthetic match drawn by code
 (`uv run python scripts/make_demo.py`, see [demo/README.md](demo/README.md)).
 It checks the mechanics, not real-world quality.
 
+## Instagram Reel
+
+Choose **Instagram Reel** under **Template** to lock the output to 1080 × 1920.
+Select a highlight and choose **Feature play** if you want that play to close the
+reel. **Build Reel** starts with a 32-second target and can come in shorter when
+there is only one good play. Use the timeline to swap clips or pull the In
+point back to restore the pass. Existing trims and explicit keep/skip
+decisions carry through. One **Undo** restores the previous cut.
+
+Wide clips start with **Fit full shot**. When the important players and goal fit
+comfortably inside the portrait frame, choose **Crop to fill**. For a continuous
+shot of up to 24 seconds, **Follow subject** can propose a pan from a point you
+pick on the first frame. If the point is lost or the motion needs a wider
+view, the clip stays fitted. Turn on **Pan**
+to set separate start and end positions. The preview and FFmpeg interpolate
+between those points with the same easing.
+
+**Edit title & scoreboards** takes optional match details and a local music
+file path. The title appears over the opening action. FFmpeg can cue the music
+to nearby beats and ducks it under louder match sound. Preview plays the
+original footage audio. Play the exported MP4 to check the final mix.
+
 ## Using it
 
 1. **Import.** Click **Add videos**, drop files anywhere on the page, or paste a

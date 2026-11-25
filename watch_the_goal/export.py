@@ -15,7 +15,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from .recap import TITLE_SECONDS, artwork
+import numpy as np
+
+from .recap import REEL_TITLE_SECONDS, TITLE_SECONDS, artwork
 from .media import MediaError, probe
 
 OUTPUT_FPS = 30
@@ -34,6 +36,7 @@ class ExportClip:
 
     crop: float | None = None  # horizontal position, 0..1; None fits the full shot
     board: str = ""
+    crop_end: float | None = None
 
     @property
     def duration(self) -> float:
@@ -52,7 +55,8 @@ def choose_layout(clips: list[ExportClip], layout: str = "auto") -> tuple[int, i
     return SIZES["portrait" if portrait > landscape else "landscape"]
 
 
-def segment_command(clip: ExportClip, out: Path, size: tuple[int, int], board: Path | None = None) -> list[str]:
+def segment_command(clip: ExportClip, out: Path, size: tuple[int, int], board: Path | None = None,
+                    action_title: Path | None = None) -> list[str]:
     w, h = size
     dur = clip.duration
     # ffmpeg applies the source's rotation metadata while decoding, so every
@@ -66,8 +70,12 @@ def segment_command(clip: ExportClip, out: Path, size: tuple[int, int], board: P
         f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps={OUTPUT_FPS},format=yuv420p[v]"
     )
     if h > w and clip.crop is not None:
-        video = (f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,"
-                 f"crop={w}:{h}:(iw-ow)*{clip.crop:.4f}:(ih-oh)/2,setsar=1,fps={OUTPUT_FPS},format=yuv420p[v]")
+        position = f"{clip.crop:.4f}"
+        if clip.crop_end is not None:
+            u = f"min(1,max(0,t/{dur:.6f}))"
+            position += f"+({clip.crop_end - clip.crop:.4f})*{u}*{u}*(3-2*{u})"
+        video = (f"[0:v]setpts=PTS-STARTPTS,scale={w}:{h}:force_original_aspect_ratio=increase:force_divisible_by=2,"
+                 f"crop={w}:{h}:'(iw-ow)*({position})':(ih-oh)/2,setsar=1,fps={OUTPUT_FPS},format=yuv420p[v]")
     fade_out = max(0.0, dur - 0.12)
     audio_in = "0:a:0" if clip.has_audio else "1:a"
     audio = (
@@ -80,10 +88,13 @@ def segment_command(clip: ExportClip, out: Path, size: tuple[int, int], board: P
     ]
     if not clip.has_audio:
         cmd += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
-    if board:
-        index = 1 if clip.has_audio else 2
-        cmd += ["-i", str(board)]
-        video = video.replace("[v]", "[base]") + f";[base][{index}:v]overlay=0:0[v]"
+    index = 1 if clip.has_audio else 2
+    for image, name, enable in ((board, "board", ""),
+                                (action_title, "title", f":enable='lt(t,{REEL_TITLE_SECONDS})'")):
+        if image:
+            cmd += ["-i", str(image)]
+            video = video.replace("[v]", f"[{name}]") + f";[{name}][{index}:v]overlay=0:0{enable}[v]"
+            index += 1
     cmd += [
         "-filter_complex", f"{video};{audio}",
         "-map", "[v]", "-map", "[a]", "-t", f"{dur:.3f}",
@@ -122,6 +133,37 @@ def _run_with_progress(cmd: list[str], duration: float, on_time: Callable[[float
     return proc.returncode, err
 
 
+def music_cue(path: str, cuts: list[float]) -> float:
+    """Slip the music under fixed picture cuts if two clear bass onsets line up."""
+    if not cuts:
+        return 0.0
+    rate, hop = 4000, 80
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-stream_loop", "-1", "-i", path,
+           "-t", f"{cuts[-1] + 1.5:.3f}", "-vn", "-af", "lowpass=f=180", "-ac", "1", "-ar", str(rate),
+           "-f", "f32le", "-"]
+    proc = subprocess.run(cmd, capture_output=True)
+    if proc.returncode or not proc.stdout:
+        raise ExportError("Could not read the music track. Choose a playable audio file.")
+    audio = np.frombuffer(proc.stdout, dtype="<f4")
+    energy = np.sqrt(np.mean(audio[:len(audio) // hop * hop].reshape(-1, hop) ** 2, axis=1))
+    if len(energy) < 10:
+        return 0.0
+    rise = np.maximum(0, energy[3:] - energy[:-3])
+    beats = np.flatnonzero((rise[1:-1] >= rise[:-2]) & (rise[1:-1] > rise[2:])
+                           & (rise[1:-1] > max(.008, np.percentile(rise, 95)))) + 4
+    if len(beats) < 2:
+        return 0.0
+    seconds = beats * hop / rate
+
+    def score(offset):
+        errors = np.min(np.abs(seconds[:, None] - (np.asarray(cuts) + offset)), axis=0)
+        return int(np.sum(errors < .09)), -float(np.minimum(errors, .15).sum())
+
+    choices = np.arange(0, 1.21, .02)
+    best = max(choices, key=score)
+    return float(best) if score(best)[0] >= 2 and score(best) > score(0.0) else 0.0
+
+
 def export_reel(
     clips: list[ExportClip],
     out_path: Path,
@@ -129,6 +171,8 @@ def export_reel(
     work_dir: Path | None = None,
     progress: Callable[[float, str], None] | None = None,
     title: str = "",
+    action_title: str = "",
+    music: str = "",
 ) -> dict:
     if not clips:
         raise ExportError("Nothing to export yet. Keep at least one clip.")
@@ -164,6 +208,10 @@ def export_reel(
                 raise ExportError(friendly_error(err))
             segments.append(intro)
             done += TITLE_SECONDS
+        overlay = None
+        if action_title:
+            overlay = work / "action-title.png"
+            overlay.write_bytes(artwork("reel-title", size, action_title))
         for i, clip in enumerate(clips):
             seg = work / f"{i:03d}.mp4"
             label = clip.label or f"clip {i + 1}"
@@ -176,7 +224,7 @@ def export_reel(
             if clip.board:
                 board = work / "scoreboard.png"
                 board.write_bytes(artwork("board", size, clip.board))
-            code, err = _run_with_progress(segment_command(clip, seg, size, board), clip.duration, on_time)
+            code, err = _run_with_progress(segment_command(clip, seg, size, board, overlay if i == 0 else None), clip.duration, on_time)
             if code != 0:
                 raise ExportError(friendly_error(err, clip))
             segments.append(seg)
@@ -186,11 +234,27 @@ def export_reel(
         listing = work / "list.txt"
         listing.write_text("".join(f"file '{s.name}'\n" for s in segments))
         tmp_out = out_path.with_name(out_path.stem + ".part.mp4")
-        proc = subprocess.run(
-            ["ffmpeg", "-v", "error", "-y", "-nostdin", "-f", "concat", "-safe", "0",
-             "-i", str(listing), "-c", "copy", "-movflags", "+faststart", str(tmp_out)],
-            capture_output=True, text=True,
-        )
+        cmd = ["ffmpeg", "-v", "error", "-y", "-nostdin", "-f", "concat", "-safe", "0",
+               "-i", str(listing)]
+        if music:
+            if not Path(music).is_file():
+                raise ExportError("The music file moved. Choose it again in Reel details.")
+            report(0.99, "Mixing music under match audio")
+            fade_start = max(0, total - 0.5)
+            cuts = np.cumsum([c.duration for c in clips[:-1]]).tolist()
+            cue = music_cue(music, cuts)
+            mix = ("[0:a]asplit[match][key];"
+                   "[1:a:0]aresample=48000,aformat=channel_layouts=stereo,volume=0.24,"
+                   f"afade=t=in:d=0.20,afade=t=out:st={fade_start:.3f}:d=0.5[bed];"
+                   "[bed][key]sidechaincompress=threshold=0.035:ratio=7:attack=12:release=300[duck];"
+                   "[match][duck]amix=inputs=2:duration=first:normalize=0,"
+                   "alimiter=limit=0.85:level=0:latency=1[a]")
+            cmd += ["-stream_loop", "-1", "-ss", f"{cue:.3f}", "-i", music, "-filter_complex", mix,
+                    "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
+                    "-t", f"{total:.3f}"]
+        else:
+            cmd += ["-c", "copy"]
+        proc = subprocess.run(cmd + ["-movflags", "+faststart", str(tmp_out)], capture_output=True, text=True)
         if proc.returncode != 0:
             tmp_out.unlink(missing_ok=True)
             raise ExportError(friendly_error(proc.stderr))
