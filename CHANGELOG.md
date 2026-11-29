@@ -30,15 +30,25 @@ All notable changes to Watch the Goal are listed here. The format follows
 - Claude and OpenAI captions can use the Claude Code and ChatGPT logins
   already on this machine. A pasted key still selects the API. Only the
   reel text is sent.
+- Claude or ChatGPT can edit the reel from a chat under the preview: trim,
+  move the hold, keep or drop a clip, change the style. Only the clip list
+  is sent. The edits are saved, so the export holds the same frame.
 
 ### Changed
+- Trimming a clip moves the freeze onto the finish inside the new in and
+  out. That point is saved on the clip, so the exported video holds the
+  same frame.
+- A finished reel is one Download button.
+- The reel keeps Cut and Recap on screen, with style, shape and export
+  pinned underneath. A clip row is a frame, a tag and a time. Slow, Hold,
+  Zoom and Title are on the open clip. Move and remove show when the
+  pointer is on a row.
 - A suggestion is tagged from the evidence that found it: shot, chance,
   buildup, and goal only when AI review sees a celebration. The reasons stay
   underneath the tag.
 - Tagging a clip, or removing a tag, updates the Cinematic or Hype plan
-  immediately. Effects you already changed stay. The reel shows the source
-  length beside the rendered length, and a clip with no finish says it plays
-  straight through. Audio under a style fades briefly at each speed change.
+  immediately. Effects you already changed stay. Audio under a style fades
+  briefly at each speed change.
 - Suggested clips are 5 to 15 s long: about 10 s of buildup and 4 s of
   reaction, instead of 17 to 30 s. Untrimmed suggestions in existing projects
   are shortened when the project opens; clips you trimmed yourself are kept.
