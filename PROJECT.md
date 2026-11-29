@@ -86,17 +86,24 @@ In the recap dialog, **Write** fills in the title, captions and end card.
 
 - **Tags and detection** (the default) works offline from tags, detector
   notes, the scoreboard and the match minute.
-- **Claude, OpenAI or Gemini** write it instead. Install with
-  `uv sync --extra ai`, then paste a key or set `ANTHROPIC_API_KEY`,
-  `OPENAI_API_KEY` or `GEMINI_API_KEY` before starting the app.
+- **Claude or OpenAI** write it from the login already on this machine.
+  Claude uses a Claude Code sign-in (`claude auth login`). OpenAI uses a
+  Codex sign-in with ChatGPT (`codex login`) and that login's model when the
+  model field is left blank. Paste a key, or set `ANTHROPIC_API_KEY` or
+  `OPENAI_API_KEY`, to use the API instead. The API path needs
+  `uv sync --extra ai`.
+- **Gemini** writes it from a pasted key or `GEMINI_API_KEY` /
+  `GOOGLE_API_KEY`, after `uv sync --extra ai`.
 
 Only text is sent (team names, score, minutes, tags and detector notes),
-never footage or file names. A pasted key stays in memory until quit and is
-never saved. Nothing changes until **Save recap**.
+never footage or file names. A login token and a pasted key stay in memory
+until quit and are never saved in the project. Nothing changes until
+**Save recap**.
 
-Default models in code (`watch_the_goal/writer.py`): Claude `claude-opus-5-5`,
-OpenAI `gpt-5.5`, Gemini `gemini-flash-latest`. Character limits: title 64,
-caption 60, end card 64.
+Default API models in code (`watch_the_goal/writer.py`): Claude
+`claude-opus-5-5`, OpenAI `gpt-5.5`, Gemini `gemini-flash-latest`. A ChatGPT
+login uses the model from `~/.codex/config.toml` instead of `gpt-5.5`, which
+that login cannot call. Character limits: title 64, caption 60, end card 64.
 
 ### Optional local extras
 
@@ -676,6 +683,9 @@ optional YOLOX / RF-DETR and Ollama review.
 - Walk through plays each suggestion and asks what it actually is. Goals,
   saves, chances, tackles and "not a highlight" become calls. Shot, buildup,
   foul and assist are saved in the workspace `feedback.md` for a later pass.
+- Claude and OpenAI captions use the Claude Code and ChatGPT logins already
+  on the machine. A pasted key or an environment variable still selects the
+  API. Gemini stays key-only. Only the reel text is sent.
 - Each suggestion is tagged from its evidence: shot, chance, buildup, and
   goal only when AI review sees a celebration. A foul or an assist is not
   guessed.
@@ -692,9 +702,9 @@ optional YOLOX / RF-DETR and Ollama review.
 2. Nothing claims a confidence the system cannot back up. `strength` is
    internal ranking only.
 3. Footage stays local. The only network on the default path is the browser
-   talking to 127.0.0.1. Caption AI sends text the user asked to send, with
-   their own key. Detector weights download only when asked. AI review only
-   talks to loopback.
+   talking to 127.0.0.1. Caption AI sends text the user asked to send, using
+   their Claude or ChatGPT login, or their own key. Detector weights download
+   only when asked. AI review only talks to loopback.
 4. User trims, keeps, and skips beat the detector and the reviewer.
 5. Optional detectors and reviewers fail open: the baseline result remains,
    and the UI says what failed.

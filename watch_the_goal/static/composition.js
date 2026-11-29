@@ -238,11 +238,22 @@ function writerChanged() {
   const ai = w.id !== "detection";
   $("writer-key-row").hidden = $("writer-model-row").hidden = !ai;
   $("writer-model").placeholder = w.model || "";
-  $("writer-key").placeholder = w.ready ? "Key already set · paste to replace" : "Paste a key";
-  $("writer-note").textContent = ai
-    ? `Sends only text to ${w.label}: team names, score, match minutes, your tags and the detector's notes. Never footage or file names. ` +
-      `The key stays in this app's memory until you quit${w.env ? `, or set ${w.env} before starting it` : ""}.`
-    : "Fills the lines from your tags (GOAL, Big save…), the detector's reasons and match minutes. Nothing leaves this machine.";
+  const signedIn = w.via === "subscription";
+  $("writer-key").placeholder = signedIn
+    ? "Using your login · paste a key to use the API instead"
+    : (w.ready ? "Key already set · paste to replace" : "Paste a key");
+  if (!ai) {
+    $("writer-note").textContent = "Fills the lines from your tags (GOAL, Big save…), the detector's reasons and match minutes. Nothing leaves this machine.";
+    return;
+  }
+  const sent = "Sends only text: team names, score, match minutes, your tags and the detector's notes. Never footage or file names.";
+  if (signedIn) {
+    $("writer-note").textContent = `Uses your ${w.login} login. ${sent} Paste a key only to use the API instead.`;
+    return;
+  }
+  const sign = w.login === "Claude" ? " Or sign in with claude auth login."
+    : w.login === "ChatGPT" ? " Or sign in with codex login." : "";
+  $("writer-note").textContent = `${sent} The key stays in this app's memory until you quit${w.env ? `, or set ${w.env} before starting it` : ""}.${sign}`;
 }
 
 async function writeRecap() {

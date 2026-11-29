@@ -78,10 +78,74 @@ def test_bad_answers_and_missing_keys_are_explained(tmp_path, media, monkeypatch
     with pytest.raises(writer.WriterError, match="JSON"):
         writer.validate("not json", f)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr(writer, "subscription_ready", lambda provider: False)
     with pytest.raises(writer.WriterError, match="OPENAI_API_KEY"):
         writer.draft(f, "openai")
     with pytest.raises(writer.WriterError, match="Keep some clips"):
         writer.draft({**f, "clips": []})
+
+
+def test_a_subscription_writes_the_reel_without_a_key(tmp_path, media, monkeypatch):
+    app, first, second = reel_project(tmp_path, media)
+    seen = {}
+
+    def fake(provider, model, prompt):
+        seen.update(provider=provider, model=model, prompt=prompt)
+        return json.dumps({"title": "Sunday", "end": "Full time", "captions": [
+            {"clip": 1, "text": "GOAL · 1'"}, {"clip": 2, "text": "Pressure"}]})
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr(writer, "subscription_ready", lambda provider: provider == "openai")
+    monkeypatch.setattr(writer, "subscription_model", lambda provider: "gpt-from-login")
+    monkeypatch.setattr(writer, "complete_subscription", fake)
+    out = writer.draft(writer.facts(app.project), "openai")
+    assert seen == {"provider": "openai", "model": "gpt-from-login", "prompt": seen["prompt"]}
+    assert "Clip 1: minute 1" in seen["prompt"]
+    for src in app.project.sources:
+        assert src["name"] not in seen["prompt"] and src["path"] not in seen["prompt"]
+    assert out["provider"] == "openai"
+    assert out["captions"] == {first["id"]: "GOAL · 1'", second["id"]: "Pressure"}
+    rows = {w["id"]: w for w in app.writers()}
+    assert rows["openai"]["ready"] is True and rows["openai"]["via"] == "subscription"
+    assert rows["openai"]["model"] == "gpt-from-login"
+    assert "sk-" not in json.dumps(rows)
+
+
+def test_a_pasted_key_is_the_api_even_when_a_login_exists(tmp_path, media, monkeypatch):
+    app, *_ = reel_project(tmp_path, media)
+    called = {"subscription": False}
+
+    def fake(sdk, key, model, prompt):
+        called["key"] = key
+        return json.dumps({"title": "T", "end": "E", "captions": []})
+
+    monkeypatch.setattr(writer, "subscription_ready", lambda provider: True)
+    monkeypatch.setattr(writer, "complete_subscription", lambda *a, **k: called.__setitem__("subscription", True))
+    monkeypatch.setitem(writer.CALLS, "openai", fake)
+    monkeypatch.setattr(writer, "_sdk", lambda provider: object())
+    writer.draft(writer.facts(app.project), "openai", key="sk-test")
+    assert called["key"] == "sk-test" and called["subscription"] is False
+
+
+def test_a_fenced_answer_still_parses():
+    facts = {"clips": [{"clip": 1, "id": "c1"}]}
+    out = writer.validate(
+        '```json\n{"title":"A","captions":[{"clip":1,"text":"GOAL"}],"end":"B"}\n```', facts)
+    assert out == {"title": "A", "captions": {"c1": "GOAL"}, "end": "B"}
+
+
+def test_subscription_errors_hide_the_login():
+    assert writer._sse_text(
+        'data: {"type":"response.output_text.delta","delta":"pon"}\n\n'
+        'data: {"type":"response.output_text.done","text":"pong"}\n\n'
+    ) == "pong"
+    secret = "sk-ant-oat01-SECRETVALUE"
+    jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.aaaa.bbbb"
+    public = writer._public_error(f"rejected {secret} and {jwt}", secret)
+    assert secret not in public and "eyJ" not in public and "[login]" in public
+    assert writer._keychain_account('    "acct"<blob>="coach"\n') == "coach"
+    message = writer._openai_failure(400, '{"error":{"code":"model_not_found"}}', "gpt-5.5", secret)
+    assert "gpt-5.5" in message and secret not in message
 
 
 def test_caption_and_fades_render_into_the_export(media, tmp_path):

@@ -93,13 +93,16 @@ In the recap dialog, **Write** fills in the title, captions and end card.
 
 - **Tags and detection** (the default) works offline from your tags, the
   detector's notes, the scoreboard and the match minute.
-- **Claude, OpenAI or Gemini** write it instead. Run `uv sync --extra ai`, then
-  paste a key or set `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`
-  before starting the app.
+- **Claude or OpenAI** write it from the login already on this machine.
+  Claude uses `claude auth login`. OpenAI uses `codex login` (ChatGPT) and
+  that login's model. Paste a key, or set `ANTHROPIC_API_KEY` or
+  `OPENAI_API_KEY`, to use the API instead (`uv sync --extra ai`).
+- **Gemini** writes it from a pasted key or `GEMINI_API_KEY`, after
+  `uv sync --extra ai`.
 
 Only text is sent (team names, score, minutes, tags and detector notes), never
-footage or file names. A pasted key stays in memory until you quit and is never
-saved. Nothing changes until you click **Save recap**.
+footage or file names. A login and a pasted key stay in memory until you quit
+and are never saved. Nothing changes until you click **Save recap**.
 
 ### Optional local extras
 

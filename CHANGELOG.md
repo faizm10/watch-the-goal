@@ -27,6 +27,9 @@ All notable changes to Watch the Goal are listed here. The format follows
   saved in the workspace as `feedback.md`. Goals, saves, chances, tackles
   and "not a highlight" also become calls. Shot, buildup, foul and assist
   stay in that file for a later tuning pass.
+- Claude and OpenAI captions can use the Claude Code and ChatGPT logins
+  already on this machine. A pasted key still selects the API. Only the
+  reel text is sent.
 
 ### Changed
 - A suggestion is tagged from the evidence that found it: shot, chance,

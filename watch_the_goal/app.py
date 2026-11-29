@@ -435,10 +435,23 @@ class App:
 
     def writers(self) -> list[dict]:
         """Who can write the reel text, for the recap dialog. Keys themselves never leave the server."""
-        return [{"id": "detection", "label": "tags and detection", "ready": True}] + [
-            {"id": pid, "label": label, "model": model, "env": env[0],
-             "ready": pid in self._keys or writer.has_key(pid)}
-            for pid, (label, model, env, _) in writer.PROVIDERS.items()]
+        rows = [{"id": "detection", "label": "tags and detection", "ready": True, "via": ""}]
+        for pid, (label, model, env, _) in writer.PROVIDERS.items():
+            if pid in self._keys:
+                via = "key"
+            elif writer.subscription_ready(pid):
+                via = "subscription"
+                model = writer.subscription_model(pid)
+            elif writer.has_key(pid):
+                via = "key"
+            else:
+                via = ""
+            rows.append({
+                "id": pid, "label": label, "model": model, "env": env[0],
+                "ready": bool(via), "via": via,
+                "login": {"claude": "Claude", "openai": "ChatGPT"}.get(pid, ""),
+            })
+        return rows
 
     def draft_text(self, provider: str, key: str = "", model: str = "") -> dict:
         """A proposal for the title, captions and end card. Saving it is a separate step."""
