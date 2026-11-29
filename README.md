@@ -33,7 +33,7 @@ Then, from a clone of this repo:
 
 ```sh
 uv run watch-the-goal                      # opens http://127.0.0.1:8765
-uv run watch-the-goal ~/Movies/match.mp4   # or open a recording straight away
+uv run watch-the-goal ./worker-fc-vs-naanstop.mp4   # or open a recording straight away
 ```
 
 Projects and exports live in `~/WatchTheGoal` (change it with `--workspace`).
