@@ -129,7 +129,8 @@ function compose() {
   const easing = freezeHold && freezeHold.clipId === c.id && now < freezeHold.until + 700;
   const key = [player.currentTime, player.readyState, player.videoWidth, c.id, c.crop, shape, recap, text, card, title, caption,
     data.settings.style, freezeHold && freezeHold.until, easing ? Math.floor(now / 40) : "",
-    (c.plan?.effects || []).map((e) => e.id + (e.on === false ? "0" : "1")).join(",")].join("|");
+    (c.plan?.effects || []).map((e) => e.id + (e.on === false ? "0" : "1")
+      + (e.text || "") + (e.scale || "") + (e.target ? `${e.target.x},${e.target.y}` : "")).join(",")].join("|");
   if (key === lastFrame) return;
   lastFrame = key;
   const [ow, oh] = layouts[shape];
