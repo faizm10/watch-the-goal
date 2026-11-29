@@ -108,6 +108,12 @@ benchmark output are in the repository.
   `watch_the_goal/assets/`. [Font source](https://github.com/google/fonts/tree/89f5431ff0db41bd2fe3f7ba21a723a01622428b/ofl/barlow).
   Recap layouts, demo captions and scoreboard artwork are original to this repo.
 
+## Marks
+
+The Claude and OpenAI buttons use the marks from
+[simple-icons](https://github.com/simple-icons/simple-icons) (MIT). Claude and
+OpenAI remain trademarks of their owners.
+
 ## Interaction and rendering references
 
 The editor uses native pointer and keyboard controls, a small canvas envelope
