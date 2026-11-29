@@ -37,6 +37,10 @@ next rebuild copies those effects back and only regenerates the rest.
 That does not mark the clip as trimmed. A clip with an edited effect is
 kept when the recording is analysed again.
 
+Tagging a clip, removing a tag, or analysing the recording again rewrites
+the effects you have not edited. The title appears as soon as you tag the
+moment. You do not have to change the style to see it.
+
 Style lives next to the recap template (`none`, `cinematic`, `hype`).
 The template still adds the opening title, scoreboard, captions and fades.
 The style adds the picture treatment. Both can be on.
@@ -50,3 +54,12 @@ source time.
 
 If rendering a plan fails, that clip exports as plain footage and the
 export continues.
+
+The freeze is silence. Each played piece fades for a few milliseconds at
+its edges so a speed change does not click. The reel row shows the source
+length and the rendered length when they differ. A clip with no finish
+says that it plays straight through.
+
+The preview uses the same title plate as the export (`kind=kinetic` on
+`GET /api/artwork`). The hold and the zoom out after it follow the clock,
+so the preview does not skip ahead of the finish.

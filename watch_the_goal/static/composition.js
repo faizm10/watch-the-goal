@@ -31,14 +31,34 @@ function zoomAmount(c) {
   if (!z) return 0;
   const rel = (player.currentTime || 0) - c.start;
   const anchor = z.at;
-  const holding = freezeHold && freezeHold.clipId === c.id && performance.now() < freezeHold.until;
-  if (holding || (rel >= anchor && rel < anchor + 0.05)) return 1;
+  const now = performance.now();
+  const mine = freezeHold && freezeHold.clipId === c.id ? freezeHold : null;
+  // The hold and the ease-out after it run on the clock, matching the export.
+  // A seek back before the finish clears the hold, and the source-time ease returns.
+  if (mine && now < mine.until) return 1;
+  if (mine && mine.done) {
+    const outMs = ((z.out_dur || 0.4) * 1000) / (Number($("speed")?.value || 1));
+    const u = (now - mine.until) / outMs;
+    if (u < 1) return 1 - smoothstep(Math.max(0, u));
+    return 0;
+  }
   if (rel < anchor) {
-    if (rel <= anchor - z.in_dur) return 0;
-    return smoothstep((rel - (anchor - z.in_dur)) / z.in_dur);
+    const lead = z.in_dur || 0.4;
+    if (rel <= anchor - lead) return 0;
+    return smoothstep((rel - (anchor - lead)) / lead);
   }
   const t = (rel - anchor) / (z.out_dur || 0.4);
   return 1 - smoothstep(t);
+}
+function titlePunch(c, into, line) {
+  let u = (into - line.at) / 0.3;
+  if (freezeHold && freezeHold.clipId === c.id) {
+    const base = Number($("speed")?.value || 1);
+    const holdMs = ((effectOf(c, "freeze")?.hold || 0) * 1000) / base;
+    const elapsed = performance.now() - (freezeHold.until - holdMs);
+    if (elapsed > -50 && elapsed < holdMs + 400) u = Math.max(u, elapsed / (300 / base));
+  }
+  return 0.72 + 0.28 * smoothstep(Math.min(1, Math.max(0, u)));
 }
 function punchRect(vw, vh, target, scale) {
   scale = Math.min(1.6, Math.max(1, scale));
@@ -65,8 +85,6 @@ function syncDirectorRate() {
     const token = freezeHold;
     setTimeout(() => {
       if (freezeHold !== token) return;
-      const jump = c.start + freeze.at + 0.05;
-      if (player.currentTime < jump) player.currentTime = Math.min(c.end - 0.04, jump);
       player.play().catch(() => {});
     }, ms);
     return;
@@ -107,8 +125,11 @@ function compose() {
   const title = card === "title" ? data.settings.title : card === "end" ? data.settings.end_card : "";
   const caption = recap && !title ? c.caption || "" : "";
   if (!title && player.readyState < 2 && lastFrame) return; // Keep the last picture while scrubbing.
+  const now = performance.now();
+  const easing = freezeHold && freezeHold.clipId === c.id && now < freezeHold.until + 700;
   const key = [player.currentTime, player.readyState, player.videoWidth, c.id, c.crop, shape, recap, text, card, title, caption,
-    data.settings.style, freezeHold && freezeHold.until, (c.plan?.effects || []).map((e) => e.id + (e.on === false ? "0" : "1")).join(",")].join("|");
+    data.settings.style, freezeHold && freezeHold.until, easing ? Math.floor(now / 40) : "",
+    (c.plan?.effects || []).map((e) => e.id + (e.on === false ? "0" : "1")).join(",")].join("|");
   if (key === lastFrame) return;
   lastFrame = key;
   const [ow, oh] = layouts[shape];
@@ -144,19 +165,27 @@ function compose() {
     if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, w, h);
   }
   const line = effectOf(c, "text");
-  const into = player.currentTime - c.start, len = clipLen(c);
+  let into = player.currentTime - c.start;
+  const len = clipLen(c);
+  if (freezeHold && freezeHold.clipId === c.id && performance.now() < freezeHold.until)
+    into = Math.max(into, freezeHold.at);
   if (line && into >= line.at && into <= line.at + (line.dur || 1)) {
-    const punch = 0.72 + 0.28 * smoothstep((into - line.at) / 0.3);
+    const punch = titlePunch(c, into, line);
+    const img = layer("kinetic", shape, line.text);
     ctx.save();
-    ctx.translate(w / 2, h * 0.62);
+    ctx.translate(w / 2, h / 2);
     ctx.scale(punch, punch);
-    ctx.font = `600 ${Math.round(h * 0.09)}px sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "rgba(0,0,0,.45)";
-    ctx.fillText(line.text, 2, 3);
-    ctx.fillStyle = "#f4f6ef";
-    ctx.fillText(line.text, 0, 0);
+    if (img.complete && img.naturalWidth) {
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    } else {
+      ctx.font = `600 ${Math.round(h * 0.09)}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(0,0,0,.45)";
+      ctx.fillText(line.text, 2, h * 0.12 + 3);
+      ctx.fillStyle = "#f4f6ef";
+      ctx.fillText(line.text, 0, h * 0.12);
+    }
     ctx.restore();
   }
   if (caption && into >= 0) {

@@ -185,12 +185,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"peaks": peaks})
             if path == "/api/artwork":
                 kind = query["kind"][0]
-                if kind not in recap.KINDS:
-                    raise ValueError("Unknown artwork")
                 text = query["text"][0]
                 if len(text) > 128:
                     raise ValueError("Artwork text is too long")
-                png = recap.artwork(kind, SIZES[query["layout"][0]], text)
+                size = SIZES[query["layout"][0]]
+                if kind == "kinetic":
+                    png = recap.kinetic(text, size, 1.0)
+                elif kind in recap.KINDS:
+                    png = recap.artwork(kind, size, text)
+                else:
+                    raise ValueError("Unknown artwork")
                 self.send_response(200)
                 self.send_header("Content-Type", "image/png")
                 self.send_header("Content-Length", str(len(png)))

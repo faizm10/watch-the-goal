@@ -146,3 +146,22 @@ def test_old_project_loads_and_effect_edits_do_not_mark_the_clip(tmp_path, media
     assert added["id"] in project.clips
     assert project.clips[added["id"]]["plan"]["edited_effects"] == before["plan"]["edited_effects"]
     assert info["path"]  # the fixture file is only read
+
+
+def test_tagging_writes_the_title_and_keeps_an_edited_effect(tmp_path, media):
+    project = Project(tmp_path / "ws")
+    src = project.add_source(probe(media["timecode"]), "timecode.mp4")
+    src["kind"] = "long"
+    added = project._make_clip(src, 1, 8, "kept", "detected", ["crowd noise"], 4)
+    project._insert_clip(added)
+    project.set_style("hype")
+    assert not any(e["type"] == "text" for e in added["plan"]["effects"])
+    project.update_clip(added["id"], effects=[{"id": "fx_zoom", "on": False}])
+    call = project.add_call(src["id"], 4, "goal", added["id"])
+    effects = {e["type"]: e for e in added["plan"]["effects"]}
+    assert effects["text"]["text"] == "GOAL"
+    assert effects["text"]["edited"] is False
+    assert effects["zoom"]["on"] is False and effects["zoom"]["edited"] is True
+    project.remove_call(src["id"], call["id"])
+    assert not any(e["type"] == "text" for e in added["plan"]["effects"])
+    assert next(e for e in added["plan"]["effects"] if e["type"] == "zoom")["on"] is False

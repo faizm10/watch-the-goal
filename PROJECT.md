@@ -449,7 +449,9 @@ Styles sit beside the template. `none` leaves the picture alone and uses
 the same encode path as before. `cinematic` and `hype` render each clip's
 plan first (slow motion, freeze, zoom, kinetic text), then the usual fit,
 portrait crop, recap overlays and concat. See `docs/DIRECTOR.md`. A plan
-that fails to render falls back to the plain clip.
+that fails to render falls back to the plain clip. Tagging a clip rewrites
+the effects you have not edited, so the title appears without changing the
+style. The freeze is silence, with a short fade at each speed change.
 
 ---
 
@@ -555,9 +557,11 @@ Three columns:
   clips, evidence ticks, and the user's calls. Scrub tip shows a frame.
 - **Reel** — length meter (rendered length when a style is on), auto-fill,
   ordered clips with each effect and its reason, suggestions list, template,
-  style (None / Cinematic / Hype), shape, export. The preview applies the
-  plan on the composition canvas: zoom crop, playback rate, a hold on the
-  freeze, and the title.
+  style (None / Cinematic / Hype), shape, export. A styled clip shows its
+  source length and its rendered length. A clip with no finish says it
+  plays straight through. The preview applies the plan on the composition
+  canvas: zoom crop, playback rate, a hold on the freeze, and the same
+  kinetic title plate the export uses.
 
 State comes from `/api/state`. The page does not keep a second source of
 truth.
@@ -668,7 +672,8 @@ optional YOLOX / RF-DETR and Ollama review.
   are shortened on open. Clips the user trimmed stay as they are.
 - Cinematic and Hype edit plans: slow motion, freeze, short zoom and a tag
   title, each with a reason. Style None keeps the previous export path.
-  See `docs/DIRECTOR.md`.
+  Tagging updates the title immediately. The reel shows source length and
+  rendered length. See `docs/DIRECTOR.md`.
 
 ---
 

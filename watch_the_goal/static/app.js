@@ -57,6 +57,12 @@ function outputDuration(c) {
 function playedLen(c) {
   return (data.settings.style || "none") === "none" ? clipLen(c) : outputDuration(c);
 }
+function lengthLabel(c) {
+  const src = clipLen(c), played = playedLen(c);
+  if ((data.settings.style || "none") !== "none" && played - src > 0.12)
+    return `${src.toFixed(1)}s source · ${played.toFixed(1)}s reel`;
+  return `${src.toFixed(1)}s`;
+}
 const jobFor = (sid, kind) => data.jobs.find((j) => j.target === sid && j.kind === kind && j.status === "running");
 const LABEL_TEXT = { likely_goal: "likely goal", save: "save", near_miss: "near miss", other: "not a highlight", uncertain: "uncertain" };
 function bestFirst() {
@@ -491,7 +497,7 @@ function renderReel() {
       return `<li class="reel-item ${c.id === sel.clipId ? "sel" : ""} ${c.id === playingId ? "playing" : ""}" draggable="true" data-clip="${c.id}">
         <span class="n" title="Drag to reorder">${i + 1}</span>
         <img src="${frameUrl(s.id, Math.min(c.anchor ?? c.start + clipLen(c) / 2, s.info.duration - 0.1), 160)}" alt="" loading="lazy">
-        <div class="t"><div>${kindOf(c) ? `<span class="kind" data-kind="${kindOf(c)}">${kindOf(c)}</span> ` : ""}${esc(s.name)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)} · ${playedLen(c).toFixed(1)}s</div>${recap && c.caption ? `<div class="cap">“${esc(c.caption)}”</div>` : ""}</div>
+        <div class="t"><div>${kindOf(c) ? `<span class="kind" data-kind="${kindOf(c)}">${kindOf(c)}</span> ` : ""}${esc(s.name)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)} · ${lengthLabel(c)}</div>${recap && c.caption ? `<div class="cap">“${esc(c.caption)}”</div>` : ""}</div>
         <div class="ctl"><button data-reel="edit" aria-label="Edit" data-help="Trim this clip in the editor.">✎</button><button data-move="-1" aria-label="Move up" data-help="Move this clip earlier in the reel.">▲</button><button data-reel="remove" aria-label="Remove from reel" data-help="Take this clip out of the reel. It goes back to the suggestions.">✕</button><button data-move="1" aria-label="Move down" data-help="Move this clip later in the reel.">▼</button></div>
         ${effectList(c)}
       </li>`;
@@ -537,8 +543,11 @@ function renderSuggestions() {
 }
 
 function effectList(c) {
-  if ((data.settings.style || "none") === "none" || !c.plan?.effects?.length) return "";
-  return `<ul class="fx">${c.plan.effects.map((e) =>
+  if ((data.settings.style || "none") === "none") return "";
+  const effects = c.plan?.effects || [];
+  if (!effects.length)
+    return `<p class="fx-note">No finish on this clip, so it plays straight through.</p>`;
+  return `<ul class="fx">${effects.map((e) =>
     `<li><label><input type="checkbox" data-fx="${esc(e.id)}" ${e.on === false ? "" : "checked"}> ${esc(e.reason)}</label></li>`).join("")}</ul>`;
 }
 

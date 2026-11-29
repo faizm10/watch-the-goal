@@ -365,15 +365,28 @@ class Project:
         if key in ("hold", "in_dur", "out_dur", "dur") and number < 0:
             raise ProjectError("An effect duration can't be negative.")
 
+    def refresh_plans(self, source_id: str | None = None) -> None:
+        """Rewrite effects the user has not edited, for the current style.
+
+        Tagging a moment, removing a tag, or analysing again should show up
+        in the title and the zoom without toggling the style. Edited effects
+        are copied back. Style None leaves plans untouched.
+        """
+        style = self.settings.get("style") or "none"
+        if style not in director.STYLES:
+            return
+        with self.lock:
+            for clip in list(self.clips.values()):
+                if source_id is not None and clip["source_id"] != source_id:
+                    continue
+                clip["plan"] = director.build_plan(clip, self.source(clip["source_id"]), style)
+
     def set_style(self, style: str) -> dict:
         if style not in director.STYLE_NAMES:
             raise ProjectError("Style must be none, cinematic or hype.")
         with self.lock:
             self.settings["style"] = style
-            if style != "none":
-                for clip in self.clips.values():
-                    src = self.source(clip["source_id"])
-                    clip["plan"] = director.build_plan(clip, src, style)
+            self.refresh_plans()
             self.save()
             return self.settings
 
@@ -457,6 +470,7 @@ class Project:
             if not same:
                 calls.append(call)
             calls.sort(key=lambda c: c["t"])
+            self.refresh_plans(source_id)
             self.save()
             return call
 
@@ -467,6 +481,7 @@ class Project:
             if not any(c["id"] == call_id for c in calls):
                 raise ProjectError(f"Unknown call {call_id}")
             src["calls"] = [c for c in calls if c["id"] != call_id]
+            self.refresh_plans(source_id)
             self.save()
 
     def reorder(self, ids: list[str]) -> None:
@@ -510,6 +525,7 @@ class Project:
                 clip["rank"] = m.rank
                 self._insert_clip(clip)
                 added.append(clip)
+            self.refresh_plans(source_id)
             self.save()
             return added
 

@@ -23,6 +23,10 @@ All notable changes to Watch the Goal are listed here. The format follows
   hidden.
 
 ### Changed
+- Tagging a clip, or removing a tag, updates the Cinematic or Hype plan
+  immediately. Effects you already changed stay. The reel shows the source
+  length beside the rendered length, and a clip with no finish says it plays
+  straight through. Audio under a style fades briefly at each speed change.
 - Suggested clips are 5 to 15 s long: about 10 s of buildup and 4 s of
   reaction, instead of 17 to 30 s. Untrimmed suggestions in existing projects
   are shortened when the project opens; clips you trimmed yourself are kept.

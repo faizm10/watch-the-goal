@@ -223,6 +223,17 @@ def _overlay_rgba(base: np.ndarray, plate: np.ndarray, punch: float) -> np.ndarr
     return out
 
 
+def _soften(span: float) -> str:
+    """A few milliseconds of fade so a speed change or a freeze does not click.
+
+    Reversing the fade avoids needing the exact length after atempo.
+    """
+    fade = min(0.015, max(0.0, span) / 3)
+    if fade < 0.004:
+        return ""
+    return f",areverse,afade=t=in:d={fade:.3f},areverse,afade=t=in:d={fade:.3f}"
+
+
 def _write_audio(clip: ExportClip, segs: list[director.Segment], out_dur: float, dest: Path) -> None:
     """Stereo audio that follows the speed map. A freeze is silence. No source audio → silence."""
     if out_dur <= 0:
@@ -257,9 +268,11 @@ def _write_audio(clip: ExportClip, segs: list[director.Segment], out_dur: float,
                 continue
             filters.append(f"anullsrc=r=48000:cl=stereo:d={hold:.3f}[{label}]")
         elif seg in plays:
+            span = (seg.src_to - seg.src_from) / seg.rate if seg.rate else 0.0
             chain = (f"[s{play_i}]atrim=start={seg.src_from:.3f}:end={seg.src_to:.3f},asetpts=PTS-STARTPTS")
             if abs(seg.rate - 1.0) > 1e-3:
                 chain += f",atempo={seg.rate:.4f}"
+            chain += _soften(span)
             chain += f"[{label}]"
             filters.append(chain)
             play_i += 1
@@ -280,7 +293,7 @@ def _write_audio(clip: ExportClip, segs: list[director.Segment], out_dur: float,
         raise ExportError(friendly_error(proc.stderr, clip))
 
 
-def render_directed(clip: ExportClip, out: Path, size: tuple[int, int]) -> float:
+def render_directed(clip: ExportClip, out: Path, size: tuple[int, int], progress=None) -> float:
     """Decode the clip to raw frames, apply the plan, and encode one MP4.
 
     Frames are streamed. The returned file is upright, 30 fps, stereo AAC,
@@ -305,7 +318,7 @@ def render_directed(clip: ExportClip, out: Path, size: tuple[int, int]) -> float
     plate = None
     if text:
         image = Image.open(BytesIO(kinetic(str(text["text"]), size, 1.0))).convert("RGBA")
-        plate = np.array(image)
+        plate = cv2.resize(np.array(image), (work_w, work_h), interpolation=cv2.INTER_AREA)
     zoom = next((e for e in effects if e.get("type") == "zoom" and e.get("on", True) is not False), None)
     target = (zoom or {}).get("target") or {"x": 0.5, "y": 0.5}
 
@@ -362,9 +375,9 @@ def render_directed(clip: ExportClip, out: Path, size: tuple[int, int]) -> float
                         visible = True
                 if visible:
                     punch = director.smoothstep(min(1.0, max(0.0, (out_t - start) / 0.3)))
-                    # The plate is the reel size; fit it over this frame.
-                    fitted = cv2.resize(plate, (work_w, work_h), interpolation=cv2.INTER_AREA)
-                    frame = _overlay_rgba(frame, fitted, punch)
+                    frame = _overlay_rgba(frame, plate, punch)
+            if progress and (out_i % 10 == 0 or out_i + 1 == n_out):
+                progress(out_i / n_out)
             enc.stdin.write(np.ascontiguousarray(frame).tobytes())
         enc.stdin.close()
         dec.stdout.close()
@@ -445,7 +458,10 @@ def export_reel(
             if planned:
                 directed = work / f"{i:03d}-plan.mp4"
                 try:
-                    render_directed(clip, directed, size)
+                    def on_plan(frac: float, base=done, label=label, shown=span, i=i) -> None:
+                        report((base + frac * shown) / total * 0.97, f"Directing {label} ({i + 1}/{len(clips)})")
+
+                    render_directed(clip, directed, size, progress=on_plan)
                     info = probe(directed)
                     # The plan is already in the picture. The usual pass fits it,
                     # keeps a portrait crop, and adds the recap overlays.
