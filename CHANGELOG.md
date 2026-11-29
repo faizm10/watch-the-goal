@@ -30,11 +30,15 @@ All notable changes to Watch the Goal are listed here. The format follows
 - Claude and OpenAI captions can use the Claude Code and ChatGPT logins
   already on this machine. A pasted key still selects the API. Only the
   reel text is sent.
-- Claude or ChatGPT can edit the reel from a chat under the preview: trim,
+- Claude or ChatGPT can edit the reel from a chat on the reel: trim,
   move the hold, keep or drop a clip, change the style. Only the clip list
   is sent. The edits are saved, so the export holds the same frame.
 
 ### Changed
+- Slow, Hold, Zoom and Title start unchecked. Check the ones that clip should use.
+- The measurement note follows the clip you open, so crowd noise, rank and the title match that clip.
+- The reel chat can set a caption in your words and aim the zoom at the left goal, the right goal, or the other end.
+- The reel chat can also set the scoreboard, opening title, end card and slow-motion window, and turns Recap on so those words are in the export.
 - Trimming a clip moves the freeze onto the finish inside the new in and
   out. That point is saved on the clip, so the exported video holds the
   same frame.
