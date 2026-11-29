@@ -578,13 +578,15 @@ Three columns:
 - **Footage** — sources, drop target, per-recording analysis, trim match,
   mark goals, tags.
 - **Preview + timeline** — `<video>`, composition canvas (recap framing),
-  live overlay, a Claude / ChatGPT chat that edits the reel, transport,
+  live overlay, transport,
   zoomable timeline with candidate / kept / skipped clips, evidence ticks,
-  and the user's calls. Scrub tip shows a frame.
+  and the user's calls. The measurement note follows the clip you open.
+  Scrub tip shows a frame.
 - **Reel** — a length bar, Fill, and one row per clip: a frame, its tag
   and its time. Drag to reorder. Move and remove appear when the pointer
-  is on a row. Cut and Recap, style, shape, export and one Download button
-  stay pinned. Suggestions and the walkthrough (saved as `feedback.md`)
+  is   on a row. Cut and Recap stay at the top. Style, shape, the Claude and
+  ChatGPT chat, export and one Download button stay pinned at the bottom.
+  Suggestions and the walkthrough (saved as `feedback.md`)
   sit under the list. Slow, Hold, Zoom and Title are on the open clip,
   not on every row. Trimming a clip moves the freeze onto the finish
   inside the new in and out, and that point is saved on the clip so the
@@ -705,14 +707,18 @@ optional YOLOX / RF-DETR and Ollama review.
 - Claude and OpenAI captions use the Claude Code and ChatGPT logins already
   on the machine. A pasted key or an environment variable still selects the
   API. Gemini stays key-only. Only the reel text is sent.
-- A chat under the preview asks Claude or ChatGPT to trim, move the hold,
-  keep or drop clips, and set the style. The same logins are used. Only the
-  clip list is sent. Edits are applied and saved, so the export holds that frame.
+- A chat on the reel asks Claude or ChatGPT to trim, move the hold,
+  keep or drop clips, set the style, write a caption, set the scoreboard,
+  opening title and end card, and aim the zoom at
+  the left goal, the right goal, or the other end. A caption or score turns Recap on. The same logins are used.
+  Only the clip list is sent. Edits are applied and saved, so the export holds that frame.
 - Each suggestion is tagged from its evidence: shot, chance, buildup, and
   goal only when AI review sees a celebration. A foul or an assist is not
   guessed.
+- The measurement note follows the clip on screen. Its title and the crowd,
+  goal and rank lines are for that clip.
 - Cinematic and Hype edit plans: slow motion, freeze, short zoom and a tag
-  title, each with a reason. Style None keeps the previous export path.
+  title, each with a reason. They start unchecked. Style None keeps the previous export path.
   Tagging updates the title immediately. The reel shows source length and
   rendered length. See `docs/DIRECTOR.md`.
 
