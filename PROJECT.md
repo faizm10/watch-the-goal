@@ -237,6 +237,7 @@ A **clip**:
 | `status` | `candidate`, `kept`, or `skipped` |
 | `origin` | `detected`, `short-clip`, or manual |
 | `reasons` | plain-language evidence |
+| `tags` | why it was suggested: `shot`, `chance`, `buildup`, and `goal` only after a celebration review. Missing on clips from before this field; filled in when the project opens. |
 | `anchor` | the "finish" time detection used, or null |
 | `edited` | true once the user trims it (then auto-shortening leaves it alone) |
 | `suggested_trim` | optional AI-proposed longer window |
@@ -670,6 +671,9 @@ optional YOLOX / RF-DETR and Ollama review.
 - Suggestions list under the reel, strongest first, with add-one and add-all.
 - Suggested clips shortened to 5–15 s. Untrimmed suggestions in old projects
   are shortened on open. Clips the user trimmed stay as they are.
+- Each suggestion is tagged from its evidence: shot, chance, buildup, and
+  goal only when AI review sees a celebration. A foul or an assist is not
+  guessed.
 - Cinematic and Hype edit plans: slow motion, freeze, short zoom and a tag
   title, each with a reason. Style None keeps the previous export path.
   Tagging updates the title immediately. The reel shows source length and

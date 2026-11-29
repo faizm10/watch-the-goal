@@ -85,6 +85,15 @@ park are each judged against themselves.
 7. At most one suggestion per 90 s of footage (minimum 4) is kept and numbered
    by rank (#1 strongest). Overlapping clips from the same recording are
    merged, keeping the better rank and both sets of reasons.
+8. Each suggestion gets a tag for what that evidence can support. Motion in a
+   marked goal area is a **shot** (a shot, a save and a goal all look like
+   that). A crowd reaction or a stoppage with no goal-mouth motion is a
+   **chance**. The camera following play in adds **buildup** beside the other
+   tag, because that run is kept in the clip. **Goal** is used only when AI
+   review sees a celebration. A review that says the moment is not a
+   highlight clears the tags; the reasons stay. A foul and an assist are not
+   tags: a stoppage away from the goal mouth could be a foul or a missed
+   shot, and an assist is the buildup already in the clip.
 
 Short clips (2 minutes or less) skip all of this and go straight into the reel.
 The detector only *suggests a trim*, and only from audio or goal-box evidence.

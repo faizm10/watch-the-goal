@@ -53,6 +53,7 @@ def test_reanalysis_replaces_suggestions_but_keeps_user_decisions(media, tmp_pat
     assert len(clips) == 2  # the first two overlapped and merged
     first, second = (project.clip(c) for c in clips)
     assert first["reasons"] == ["a", "b"] and first["status"] == "candidate"
+    assert first["tags"] == ["chance"]  # crowd noise, with no goal-mouth motion
 
     project.update_clip(first["id"], status="kept")
     # A fresh analysis finds the kept moment again plus a new one.
@@ -78,3 +79,16 @@ def test_older_projects_get_short_clips_and_rolls(media, tmp_path):
     assert project.clip(kept["id"])["status"] == "kept"
     assert (project.clip(trimmed["id"])["start"], project.clip(trimmed["id"])["end"]) == (90, 115)  # the user's own
     assert (project.settings["pre_roll"], project.settings["post_roll"]) == (10.0, 4.0)
+
+
+def test_older_suggestions_grow_a_tag_from_their_reasons(media, tmp_path):
+    project = Project(tmp_path / "ws")
+    src = project.add_source(probe(media["long"]), "long.mp4")
+    project.apply_detection(src["id"], [m(60, 72, ["crowd noise"])])
+    clip = project.clip(project.order[0])
+    clip.pop("tags")
+    clip.pop("kinds")
+    clip["reasons"] = ["motion near the marked left goal", "the camera followed play to the left end for 8s"]
+    project.save()
+    reopened = Project(tmp_path / "ws")
+    assert reopened.clip(clip["id"])["tags"] == ["shot", "buildup"]

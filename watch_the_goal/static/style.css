@@ -340,6 +340,8 @@ body.dragging .drop-hint { border-color: var(--accent); background: rgba(63, 209
 .kind[data-kind="shot"] { --k: var(--call-save); }
 .kind[data-kind="chance"] { --k: var(--call-chance); }
 .kind[data-kind="tackle"] { --k: var(--call-tackle); }
+.kind[data-kind="buildup"] { --k: #c58bff; }
+.kind.suggest { margin-right: 4px; }
 .meter .mix { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; font-size: 12px; }
 .meter .mix .muted { flex-basis: 100%; }
 .call-flag {

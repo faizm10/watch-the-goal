@@ -244,7 +244,8 @@ function renderTimeline() {
     const blocks = clipsFor(s.id).map((c) => {
       const left = pct(s, c.start);
       const width = spanPct(s, clipLen(c));
-      const tip = `${fmt(c.start)}–${fmt(c.end)} · ${c.reasons.join("; ")}`;
+      const tags = suggestTags(c).join(", ");
+      const tip = `${tags ? tags + " · " : ""}${fmt(c.start)}–${fmt(c.end)} · ${c.reasons.join("; ")}`;
       return `<button aria-label="${esc(s.name)} · ${fmt(c.start)} to ${fmt(c.end)}" class="block ${c.status} ${c.id === sel.clipId ? "sel" : ""}" data-clip="${c.id}" title="${esc(tip)}" style="left:${left}%;width:${width}%"></button>`;
     });
     return `<div class="track ${s.id === sel.sourceId ? "active" : ""}" data-src="${s.id}">
@@ -398,6 +399,7 @@ function renderEditor() {
   ed.innerHTML = `
     <div class="editor-head">
       <span class="editor-title" title="${rank ? "Rank among this recording's suggestions, strongest first" : ""}">${origin}${rank} · ${esc(s.name)}</span>
+      ${suggestHtml(c)}
       <span class="spacer"></span>
       <button class="btn small" data-act="play-clip" data-help="Play just the selected clip from its In point to its Out point.">↻ Replay range</button>
       <button class="btn small keep ${c.status === "kept" ? "on" : ""}" data-act="keep" data-help="Add this clip to the reel (K).">✓ Keep</button>
@@ -497,7 +499,7 @@ function renderReel() {
       return `<li class="reel-item ${c.id === sel.clipId ? "sel" : ""} ${c.id === playingId ? "playing" : ""}" draggable="true" data-clip="${c.id}">
         <span class="n" title="Drag to reorder">${i + 1}</span>
         <img src="${frameUrl(s.id, Math.min(c.anchor ?? c.start + clipLen(c) / 2, s.info.duration - 0.1), 160)}" alt="" loading="lazy">
-        <div class="t"><div>${kindOf(c) ? `<span class="kind" data-kind="${kindOf(c)}">${kindOf(c)}</span> ` : ""}${esc(s.name)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)} · ${lengthLabel(c)}</div>${recap && c.caption ? `<div class="cap">“${esc(c.caption)}”</div>` : ""}</div>
+        <div class="t"><div>${kindOf(c) ? `<span class="kind" data-kind="${kindOf(c)}">${kindOf(c)}</span> ` : ""}${suggestHtml(c)}${esc(s.name)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)} · ${lengthLabel(c)}</div>${recap && c.caption ? `<div class="cap">“${esc(c.caption)}”</div>` : ""}</div>
         <div class="ctl"><button data-reel="edit" aria-label="Edit" data-help="Trim this clip in the editor.">✎</button><button data-move="-1" aria-label="Move up" data-help="Move this clip earlier in the reel.">▲</button><button data-reel="remove" aria-label="Remove from reel" data-help="Take this clip out of the reel. It goes back to the suggestions.">✕</button><button data-move="1" aria-label="Move down" data-help="Move this clip later in the reel.">▼</button></div>
         ${effectList(c)}
       </li>`;
@@ -536,7 +538,7 @@ function renderSuggestions() {
     return `<li class="reel-item suggest-item ${c.id === sel.clipId ? "sel" : ""}" data-clip="${c.id}">
       <span class="n" title="${c.rank != null ? "Rank among this recording's suggestions, strongest first" : ""}">${c.rank != null ? "#" + c.rank : ""}</span>
       <img src="${frameUrl(s.id, Math.min(c.anchor ?? c.start + clipLen(c) / 2, s.info.duration - 0.1), 160)}" alt="" loading="lazy">
-      <div class="t"><div title="${esc(c.reasons.join("; "))}">${esc(c.reasons[0] || s.name)}${esc(rv)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)} · ${clipLen(c).toFixed(1)}s</div></div>
+      <div class="t"><div title="${esc(c.reasons.join("; "))}">${suggestHtml(c)}${esc(c.reasons[0] || s.name)}${esc(rv)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)} · ${clipLen(c).toFixed(1)}s</div></div>
       <button class="btn small add" data-add aria-label="Add to reel" data-help="Add this clip to the reel.">+</button>
     </li>`;
   }).join("");

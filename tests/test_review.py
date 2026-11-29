@@ -146,6 +146,9 @@ def test_review_labels_reranks_and_proposes_trims(project):
     assert c[30]["suggested_trim"]["source"] == "ai"
     # Proposals only: the clips themselves are unchanged.
     assert (c[30]["start"], c[30]["end"], c[30]["status"]) == (22, 34, "candidate")
+    assert c[30]["tags"] == ["goal"]
+    assert c[110]["tags"] == ["shot"]
+    assert c[70]["tags"] == []
     assert all(n == 4 for _, n in client.prompts)
     assert p.source(src["id"])["review"]["status"] == "done"
 

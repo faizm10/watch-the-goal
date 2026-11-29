@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import urlparse
 
-from .detect import fit_window
+from .detect import fit_window, kinds_from_reasons, suggestion_tags
 
 LABELS = ("likely_goal", "save", "near_miss", "other", "uncertain")
 LABEL_TEXT = {"likely_goal": "likely goal", "save": "save", "near_miss": "near miss",
@@ -454,6 +454,9 @@ def _apply(project, clip_id: str, record: dict) -> None:
         if clip is None:
             return
         clip["review"] = record
+        if record.get("status") == "done":
+            clip["tags"] = suggestion_tags(
+                clip.get("kinds") or kinds_from_reasons(clip.get("reasons") or []), record.get("label"))
         if record.get("status") == "done" and untouched(clip):
             start, end = widen(clip, record)
             changed = abs(start - clip["start"]) > 0.5 or abs(end - clip["end"]) > 0.5

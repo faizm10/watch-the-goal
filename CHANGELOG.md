@@ -23,6 +23,9 @@ All notable changes to Watch the Goal are listed here. The format follows
   hidden.
 
 ### Changed
+- A suggestion is tagged from the evidence that found it: shot, chance,
+  buildup, and goal only when AI review sees a celebration. The reasons stay
+  underneath the tag.
 - Tagging a clip, or removing a tag, updates the Cinematic or Hype plan
   immediately. Effects you already changed stay. The reel shows the source
   length beside the rendered length, and a clip with no finish says it plays

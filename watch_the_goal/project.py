@@ -22,7 +22,10 @@ import uuid
 from pathlib import Path
 
 from . import director
-from .detect import MAX_CLIP, POST_ROLL, PRE_ROLL, Moment, clamp_window, fit_window, merge_overlapping
+from .detect import (
+    MAX_CLIP, POST_ROLL, PRE_ROLL, Moment, clamp_window, fit_window, kinds_from_reasons,
+    merge_overlapping, suggestion_tags,
+)
 from .media import MediaInfo
 from .review import DEFAULTS as REVIEW_DEFAULTS
 
@@ -91,6 +94,10 @@ class Project:
             if (c["origin"] == "detected" and not c["edited"] and c.get("anchor") is not None
                     and c["end"] - c["start"] > MAX_CLIP and c["source_id"] in durations):
                 c["start"], c["end"] = fit_window(c["start"], c["end"], c["anchor"], durations[c["source_id"]])
+            if c.get("origin") == "detected" and "tags" not in c:
+                review = c.get("review") or {}
+                label = review.get("label") if review.get("status") == "done" else None
+                c["tags"] = suggestion_tags(c.get("kinds") or kinds_from_reasons(c.get("reasons") or []), label)
 
     def save(self) -> None:
         with self.lock:
@@ -523,6 +530,8 @@ class Project:
                     continue
                 clip = self._make_clip(src, m.start, m.end, "candidate", "detected", m.reasons, m.anchor)
                 clip["rank"] = m.rank
+                clip["kinds"] = list(m.kinds)
+                clip["tags"] = suggestion_tags(m.kinds)
                 self._insert_clip(clip)
                 added.append(clip)
             self.refresh_plans(source_id)
