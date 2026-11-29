@@ -148,6 +148,26 @@ def test_old_project_loads_and_effect_edits_do_not_mark_the_clip(tmp_path, media
     assert info["path"]  # the fixture file is only read
 
 
+def test_trimming_moves_the_hold_and_keeps_it_inside_the_clip(tmp_path, media):
+    project = Project(tmp_path / "ws")
+    src = project.add_source(probe(media["timecode"]), "timecode.mp4")
+    src["kind"] = "long"
+    src["info"]["duration"] = 3600
+    added = project._make_clip(src, 10, 22, "kept", "detected", ["motion near the marked left goal"], 18)
+    project._insert_clip(added)
+    project.set_style("hype")
+    assert next(e for e in added["plan"]["effects"] if e["type"] == "freeze")["at"] == pytest.approx(8)
+    project.update_clip(added["id"], start=14, end=22)
+    freeze = next(e for e in added["plan"]["effects"] if e["type"] == "freeze")
+    assert freeze["at"] == pytest.approx(4)  # still the frame at 18s, now 4s into the clip
+    assert 0 <= freeze["at"] <= added["end"] - added["start"]
+    reloaded = Project(tmp_path / "ws").clip(added["id"])
+    assert next(e for e in reloaded["plan"]["effects"] if e["type"] == "freeze")["at"] == pytest.approx(4)
+    project.undo()
+    freeze = next(e for e in added["plan"]["effects"] if e["type"] == "freeze")
+    assert added["start"] == 10 and freeze["at"] == pytest.approx(8)
+
+
 def test_tagging_writes_the_title_and_keeps_an_edited_effect(tmp_path, media):
     project = Project(tmp_path / "ws")
     src = project.add_source(probe(media["timecode"]), "timecode.mp4")
