@@ -211,17 +211,15 @@ def _sdk(provider: str):
     return sdk
 
 
-def _claude(sdk, key: str | None, model: str, prompt: str) -> str:
+def _claude(sdk, key: str | None, model: str, prompt: str, system: str = SYSTEM, schema: dict | None = SCHEMA) -> str:
     # Without a key the SDK finds ANTHROPIC_API_KEY or an `ant auth login` profile itself.
     client = sdk.Anthropic(api_key=key) if key else sdk.Anthropic()
     extra = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"} if model in FALLBACK_MODELS else {}
+    kwargs = dict(model=model, max_tokens=4000, system=system, messages=[{"role": "user", "content": prompt}], **extra)
+    if schema is not None:
+        kwargs["output_config"] = {"effort": "low", "format": {"type": "json_schema", "schema": schema}}
     try:
-        msg = client.beta.messages.create(
-            model=model, max_tokens=4000, system=SYSTEM,
-            messages=[{"role": "user", "content": prompt}],
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-            **extra,
-        )
+        msg = client.beta.messages.create(**kwargs)
     except sdk.AuthenticationError:
         raise WriterError("Claude rejected the API key.") from None
     except sdk.APIStatusError as exc:
@@ -235,13 +233,13 @@ def _claude(sdk, key: str | None, model: str, prompt: str) -> str:
     return next((b.text for b in msg.content if b.type == "text"), "")
 
 
-def _openai(sdk, key: str | None, model: str, prompt: str) -> str:
+def _openai(sdk, key: str | None, model: str, prompt: str, system: str = SYSTEM, schema: dict | None = SCHEMA) -> str:
     client = sdk.OpenAI(api_key=key) if key else sdk.OpenAI()
+    kwargs = dict(model=model, instructions=system, input=prompt)
+    if schema is not None:
+        kwargs["text"] = {"format": {"type": "json_schema", "name": "reel_text", "schema": schema, "strict": True}}
     try:
-        resp = client.responses.create(
-            model=model, instructions=SYSTEM, input=prompt,
-            text={"format": {"type": "json_schema", "name": "reel_text", "schema": SCHEMA, "strict": True}},
-        )
+        resp = client.responses.create(**kwargs)
     except sdk.AuthenticationError:
         raise WriterError("OpenAI rejected the API key.") from None
     except sdk.APIStatusError as exc:
@@ -251,16 +249,15 @@ def _openai(sdk, key: str | None, model: str, prompt: str) -> str:
     return resp.output_text
 
 
-def _gemini(sdk, key: str | None, model: str, prompt: str) -> str:
+def _gemini(sdk, key: str | None, model: str, prompt: str, system: str = SYSTEM, schema: dict | None = SCHEMA) -> str:
     from google.genai import errors
 
+    config = {"system_instruction": system, "response_mime_type": "application/json"}
+    if schema is not None:
+        config["response_json_schema"] = schema
     try:
         client = sdk.Client(api_key=key) if key else sdk.Client()
-        resp = client.models.generate_content(
-            model=model, contents=prompt,
-            config={"system_instruction": SYSTEM, "response_mime_type": "application/json",
-                    "response_json_schema": SCHEMA},
-        )
+        resp = client.models.generate_content(model=model, contents=prompt, config=config)
     except errors.APIError as exc:
         raise WriterError(f"Gemini returned an error ({exc.code}): {exc.message}") from None
     except ValueError as exc:  # no key anywhere
@@ -653,13 +650,14 @@ def _claude_messages(token: str, body: dict) -> tuple[int, bytes]:
     )
 
 
-def _claude_subscription(model: str, prompt: str) -> str:
+def _claude_subscription(model: str, prompt: str, system: str = SYSTEM, schema: dict | None = SCHEMA) -> str:
     token = _claude_token()
     body = {
-        "model": model, "max_tokens": 2000, "system": SYSTEM,
+        "model": model, "max_tokens": 2000, "system": system,
         "messages": [{"role": "user", "content": prompt}],
-        "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
     }
+    if schema is not None:
+        body["output_config"] = {"effort": "low", "format": {"type": "json_schema", "schema": schema}}
     status, raw = _claude_messages(token, body)
     if status == 401:
         _TOKEN_CACHE.pop("claude", None)
@@ -707,16 +705,16 @@ def _openai_responses(access: str, account: str, body: dict) -> tuple[int, bytes
     )
 
 
-def _openai_subscription(model: str, prompt: str) -> str:
+def _openai_subscription(model: str, prompt: str, system: str = SYSTEM, schema: dict | None = SCHEMA) -> str:
     access, account = _chatgpt_access()
     refreshed = False
-    for use_schema in (True, False):
+    for use_schema in ((True, False) if schema is not None else (False,)):
         body = {
-            "model": model, "instructions": SYSTEM, "input": [{"role": "user", "content": prompt}],
+            "model": model, "instructions": system, "input": [{"role": "user", "content": prompt}],
             "store": False, "stream": True,
         }
         if use_schema:
-            body["text"] = {"format": {"type": "json_schema", "name": "reel_text", "schema": SCHEMA, "strict": True}}
+            body["text"] = {"format": {"type": "json_schema", "name": "reel_text", "schema": schema, "strict": True}}
         status, raw = _openai_responses(access, account, body)
         if status == 401 and not refreshed:
             _TOKEN_CACHE.pop("openai", None)
@@ -732,13 +730,34 @@ def _openai_subscription(model: str, prompt: str) -> str:
     raise WriterError("ChatGPT didn't answer. Try again, or use tags and detection.")
 
 
-def complete_subscription(provider: str, model: str, prompt: str) -> str:
-    """One caption draft on the signed-in subscription. The prompt is text facts only."""
+def complete_subscription(provider: str, model: str, prompt: str, *,
+                          system: str = SYSTEM, schema: dict | None = SCHEMA) -> str:
+    """One reply on the signed-in subscription. The prompt is text only."""
     if provider == "claude":
-        return _claude_subscription(model, prompt)
+        return _claude_subscription(model, prompt, system, schema)
     if provider == "openai":
-        return _openai_subscription(model, prompt)
+        return _openai_subscription(model, prompt, system, schema)
     raise WriterError(f"{PROVIDERS[provider][0]} has no subscription login. Paste an API key.")
+
+
+def complete(provider: str, prompt: str, *, key: str | None = None, model: str | None = None,
+             system: str = SYSTEM, schema: dict | None = SCHEMA) -> str:
+    """One text reply. A pasted key selects the API; otherwise the subscription, then an env key.
+
+    ``schema`` None asks for plain text. Footage never belongs in ``prompt``.
+    """
+    if provider not in PROVIDERS:
+        raise WriterError(f"Unknown provider {provider!r}.")
+    _, default, _, _ = PROVIDERS[provider]
+    chosen = model or default
+    if key:
+        return CALLS[provider](_sdk(provider), key, chosen, prompt, system, schema)
+    if provider in SUBSCRIPTION and subscription_ready(provider):
+        return complete_subscription(provider, model or subscription_model(provider), prompt,
+                                     system=system, schema=schema)
+    if has_key(provider) or provider == "claude":
+        return CALLS[provider](_sdk(provider), None, chosen, prompt, system, schema)
+    raise WriterError(_sign_in_message(provider))
 
 
 def draft(f: dict, provider: str = "detection", key: str | None = None, model: str | None = None) -> dict:
