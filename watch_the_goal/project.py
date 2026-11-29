@@ -13,6 +13,7 @@ Files imported by path are referenced in place and only ever read.
 from __future__ import annotations
 
 from collections import deque
+import copy
 import json
 import math
 import threading
@@ -20,7 +21,11 @@ import time
 import uuid
 from pathlib import Path
 
-from .detect import MAX_CLIP, POST_ROLL, PRE_ROLL, Moment, clamp_window, fit_window, merge_overlapping
+from . import director
+from .detect import (
+    MAX_CLIP, POST_ROLL, PRE_ROLL, Moment, clamp_window, fit_window, kinds_from_reasons,
+    merge_overlapping, suggestion_tags,
+)
 from .media import MediaInfo
 from .review import DEFAULTS as REVIEW_DEFAULTS
 
@@ -53,7 +58,8 @@ class Project:
         self.clips: dict[str, dict] = {}
         self.order: list[str] = []
         self.exports: list[dict] = []
-        self.settings = {"template": "plain", "title": "", "end_card": "", "layout": "auto", "pre_roll": PRE_ROLL, "post_roll": POST_ROLL,
+        self.settings = {"template": "plain", "title": "", "end_card": "", "layout": "auto", "style": "none",
+                         "pre_roll": PRE_ROLL, "post_roll": POST_ROLL,
                          "detector": "none", "ai_review": dict(REVIEW_DEFAULTS)}
         self.history = deque(maxlen=60)
         self.load()
@@ -73,6 +79,8 @@ class Project:
         self.settings.update({k: v for k, v in saved.items() if k not in ("ai_review", "pre_roll", "post_roll")})
         # Projects from before AI review existed get its defaults (off).
         self.settings["ai_review"] = {**REVIEW_DEFAULTS, **(saved.get("ai_review") or {})}
+        if self.settings.get("style") not in director.STYLE_NAMES:
+            self.settings["style"] = "none"
         # Work that was interrupted by a restart is no longer running.
         for s in self.sources:
             s.setdefault("calls", [])  # projects from before calls existed
@@ -86,6 +94,10 @@ class Project:
             if (c["origin"] == "detected" and not c["edited"] and c.get("anchor") is not None
                     and c["end"] - c["start"] > MAX_CLIP and c["source_id"] in durations):
                 c["start"], c["end"] = fit_window(c["start"], c["end"], c["anchor"], durations[c["source_id"]])
+            if c.get("origin") == "detected" and "tags" not in c:
+                review = c.get("review") or {}
+                label = review.get("label") if review.get("status") == "done" else None
+                c["tags"] = suggestion_tags(c.get("kinds") or kinds_from_reasons(c.get("reasons") or []), label)
 
     def save(self) -> None:
         with self.lock:
@@ -107,7 +119,7 @@ class Project:
         with self.lock:
             self.sources, self.clips, self.order, self.exports = [], {}, [], []
             self.history.clear()
-            self.settings.update(template="plain", title="", end_card="")
+            self.settings.update(template="plain", title="", end_card="", style="none")
             self.save()
 
     # ------------------------------------------------------------- sources
@@ -286,12 +298,118 @@ class Project:
                 trim = clip["suggested_trim"]
                 clip["start"], clip["end"] = clamp_window(trim["start"], trim["end"], src["info"]["duration"], MIN_CLIP_SECONDS)
                 clip["edited"] = True
+            plan_before = None
+            if "effects" in fields:
+                plan_before = copy.deepcopy(clip.get("plan"))
+                self._apply_effects(clip, fields["effects"])
             after = (clip["start"], clip["end"])
             original.update(clip)
+            if plan_before is not None and plan_before != clip.get("plan"):
+                self.history.append(("plan", clip_id, plan_before, copy.deepcopy(clip.get("plan"))))
             if before != after:
                 self.history.append(("trim", clip_id, before, after))
             self.save()
             return original
+
+    def _apply_effects(self, clip: dict, updates) -> None:
+        """Mark the listed effects edited. Does not mark the clip itself edited."""
+        if not isinstance(updates, list):
+            raise ProjectError("Effects must be a list of edits.")
+        plan = clip.get("plan")
+        if not isinstance(plan, dict) or not isinstance(plan.get("effects"), list):
+            raise ProjectError("This clip has no edit plan yet. Choose Cinematic or Hype first.")
+        plan = copy.deepcopy(plan)
+        by_id = {e.get("id"): e for e in plan["effects"]}
+        allowed = {"on", "from", "to", "rate", "at", "hold", "in_dur", "out_dur", "dur",
+                   "scale", "text", "anim", "target", "ease"}
+        for upd in updates:
+            if not isinstance(upd, dict) or upd.get("id") not in by_id:
+                raise ProjectError("Unknown effect.")
+            effect = by_id[upd["id"]]
+            for key, value in upd.items():
+                if key not in allowed:
+                    continue
+                self._check_effect_value(key, value)
+                effect[key] = value
+            effect["edited"] = True
+        plan["edited_effects"] = [e["id"] for e in plan["effects"] if e.get("edited")]
+        clip["plan"] = plan
+
+    @staticmethod
+    def _check_effect_value(key: str, value) -> None:
+        if key == "on":
+            if not isinstance(value, bool):
+                raise ProjectError("An effect is on or off.")
+            return
+        if key == "text":
+            if not isinstance(value, str) or len(value) > 60:
+                raise ProjectError("Effect text must be 60 characters or fewer.")
+            return
+        if key in ("anim", "ease"):
+            if not isinstance(value, str) or len(value) > 32:
+                raise ProjectError("Unknown effect setting.")
+            return
+        if key == "target":
+            if not isinstance(value, dict):
+                raise ProjectError("Zoom target must be a point in the frame.")
+            try:
+                x, y = float(value.get("x", 0.5)), float(value.get("y", 0.5))
+            except (TypeError, ValueError):
+                raise ProjectError("Zoom target must be a point in the frame.") from None
+            if not (0 <= x <= 1 and 0 <= y <= 1):
+                raise ProjectError("Zoom target must stay inside the frame.")
+            return
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise ProjectError("Effect times must be numbers.") from None
+        if not math.isfinite(number):
+            raise ProjectError("Effect times must be numbers.")
+        if key == "scale" and not 1 <= number <= 1.6:
+            raise ProjectError("Zoom must stay between 1× and 1.6×.")
+        if key == "rate" and not 0.5 <= number <= 1:
+            raise ProjectError("Slow motion must stay between 0.5× and 1×.")
+        if key in ("hold", "in_dur", "out_dur", "dur") and number < 0:
+            raise ProjectError("An effect duration can't be negative.")
+
+    def refresh_plans(self, source_id: str | None = None) -> None:
+        """Rewrite effects the user has not edited, for the current style.
+
+        Tagging a moment, removing a tag, or analysing again should show up
+        in the title and the zoom without toggling the style. Edited effects
+        are copied back. Style None leaves plans untouched.
+        """
+        style = self.settings.get("style") or "none"
+        if style not in director.STYLES:
+            return
+        with self.lock:
+            for clip in list(self.clips.values()):
+                if source_id is not None and clip["source_id"] != source_id:
+                    continue
+                clip["plan"] = director.build_plan(clip, self.source(clip["source_id"]), style)
+
+    def set_style(self, style: str) -> dict:
+        if style not in director.STYLE_NAMES:
+            raise ProjectError("Style must be none, cinematic or hype.")
+        with self.lock:
+            self.settings["style"] = style
+            self.refresh_plans()
+            self.save()
+            return self.settings
+
+    def rebuild_plan(self, clip_id: str) -> dict:
+        style = self.settings.get("style") or "none"
+        if style not in director.STYLES:
+            raise ProjectError("Choose Cinematic or Hype before building an edit plan.")
+        with self.lock:
+            clip = self.clip(clip_id)
+            src = self.source(clip["source_id"])
+            before = copy.deepcopy(clip.get("plan"))
+            clip["plan"] = director.build_plan(clip, src, style)
+            if before != clip["plan"]:
+                self.history.append(("plan", clip_id, before, copy.deepcopy(clip["plan"])))
+            self.save()
+            return clip
 
     def undo(self):
         with self.lock:
@@ -302,6 +420,14 @@ class Project:
                     if not clip or (clip["start"], clip["end"]) != after:
                         continue
                     clip["start"], clip["end"] = before
+                elif kind == "plan":
+                    clip = self.clips.get(cid)
+                    if not clip or clip.get("plan") != after:
+                        continue
+                    if before is None:
+                        clip.pop("plan", None)
+                    else:
+                        clip["plan"] = before
                 elif kind == "status":
                     # Only clips still as the edit left them; the user may have changed some since.
                     still = [c for c in before if c in self.clips and self.clips[c]["status"] == after[c]]
@@ -351,6 +477,7 @@ class Project:
             if not same:
                 calls.append(call)
             calls.sort(key=lambda c: c["t"])
+            self.refresh_plans(source_id)
             self.save()
             return call
 
@@ -361,6 +488,7 @@ class Project:
             if not any(c["id"] == call_id for c in calls):
                 raise ProjectError(f"Unknown call {call_id}")
             src["calls"] = [c for c in calls if c["id"] != call_id]
+            self.refresh_plans(source_id)
             self.save()
 
     def reorder(self, ids: list[str]) -> None:
@@ -389,7 +517,8 @@ class Project:
                      if self.clips[cid]["source_id"] == source_id
                      and self.clips[cid]["origin"] == "detected"
                      and self.clips[cid]["status"] == "candidate"
-                     and not self.clips[cid]["edited"]]
+                     and not self.clips[cid]["edited"]
+                     and not director.has_user_edits(self.clips[cid])]
             for cid in stale:
                 self.order.remove(cid)
                 del self.clips[cid]
@@ -401,8 +530,11 @@ class Project:
                     continue
                 clip = self._make_clip(src, m.start, m.end, "candidate", "detected", m.reasons, m.anchor)
                 clip["rank"] = m.rank
+                clip["kinds"] = list(m.kinds)
+                clip["tags"] = suggestion_tags(m.kinds)
                 self._insert_clip(clip)
                 added.append(clip)
+            self.refresh_plans(source_id)
             self.save()
             return added
 
@@ -416,7 +548,8 @@ class Project:
         called "not a highlight" is left out. One undo puts it all back."""
         with self.lock:
             index = {s["id"]: i for i, s in enumerate(self.sources)}
-            total = sum(c["end"] - c["start"] for c in self.reel())
+            style = self.settings.get("style")
+            total = sum(director.played_length(c, style) for c in self.reel())
             pool = [self.clips[cid] for cid in self.order
                     if self.clips[cid]["origin"] == "detected" and self.clips[cid]["status"] == "candidate"
                     and not ((self.clips[cid].get("review") or {}).get("status") == "done"
@@ -425,7 +558,7 @@ class Project:
                                      index.get(c["source_id"], 0), c["start"]))
             kept: list[str] = []
             for c in pool:
-                length = c["end"] - c["start"]
+                length = director.played_length(c, style)
                 if target is not None:
                     if total >= target:
                         break

@@ -185,12 +185,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"peaks": peaks})
             if path == "/api/artwork":
                 kind = query["kind"][0]
-                if kind not in recap.KINDS:
-                    raise ValueError("Unknown artwork")
                 text = query["text"][0]
                 if len(text) > 128:
                     raise ValueError("Artwork text is too long")
-                png = recap.artwork(kind, SIZES[query["layout"][0]], text)
+                size = SIZES[query["layout"][0]]
+                if kind == "kinetic":
+                    png = recap.kinetic(text, size, 1.0)
+                elif kind in recap.KINDS:
+                    png = recap.artwork(kind, size, text)
+                else:
+                    raise ValueError("Unknown artwork")
                 self.send_response(200)
                 self.send_header("Content-Type", "image/png")
                 self.send_header("Content-Length", str(len(png)))
@@ -268,6 +272,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"job": self.app.reset_tuning(m.group(1)).to_dict()})
             if m := re.fullmatch(r"/api/models/([\w-]+)/download", path):
                 return self.send_json({"job": self.app.download_model(m.group(1)).to_dict()})
+            if m := re.fullmatch(r"/api/clips/(\w+)/plan", path):
+                return self.send_json({"clip": p.rebuild_plan(m.group(1))})
             if path == "/api/clips":
                 clip = p.add_manual_clip(body["source_id"], float(body["start"]), float(body["end"]))
                 return self.send_json({"clip": clip})
@@ -307,6 +313,8 @@ class Handler(BaseHTTPRequestHandler):
                 p.reorder(body.get("ids", []))
                 return self.send_json({"ok": True})
             if path == "/api/settings":
+                if "style" in body:
+                    p.set_style(str(body["style"]))
                 if "layout" in body:
                     p.settings["layout"] = body["layout"]
                 if "detector" in body:
@@ -334,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if m := re.fullmatch(r"/api/clips/(\w+)", path):
                 body = self.read_json()
-                allowed = {k: body[k] for k in ("start", "end", "status", "apply_trim", "crop", "expected") if k in body}
+                allowed = {k: body[k] for k in ("start", "end", "status", "apply_trim", "crop", "expected", "effects") if k in body}
                 return self.send_json({"clip": self.app.project.update_clip(m.group(1), **allowed)})
             return self.send_error_json("Not found", 404)
         except USER_ERRORS as exc:

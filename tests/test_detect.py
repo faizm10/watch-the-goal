@@ -171,3 +171,16 @@ def test_extract_measures_which_way_the_camera_turns(tmp_path):
     assert len(sig.pan) == len(sig.motion)
     turned = float(np.sum(sig.pan))  # in frame widths
     assert turned == pytest.approx(-8 * 40 / 320, rel=0.25)
+
+
+def test_suggestion_tags_name_only_what_the_evidence_supports():
+    assert detect.suggestion_tags(["goal", "audio"]) == ["shot"]
+    assert detect.suggestion_tags(["goal", "attack", "audio"]) == ["shot", "buildup"]
+    assert detect.suggestion_tags(["audio", "lull"]) == ["chance"]
+    assert detect.suggestion_tags(["attack", "lull"]) == ["chance", "buildup"]
+    assert detect.suggestion_tags(["audio"], "likely_goal") == ["goal"]
+    assert detect.suggestion_tags(["goal"], "near_miss") == ["shot"]
+    assert detect.suggestion_tags(["goal", "attack"], "other") == []
+    assert detect.suggestion_tags([]) == []
+    reasons = ["motion near the marked left goal", "the camera followed play to the left end for 6s"]
+    assert detect.suggestion_tags(detect.kinds_from_reasons(reasons)) == ["shot", "buildup"]

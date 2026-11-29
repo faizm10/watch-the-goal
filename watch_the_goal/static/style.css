@@ -195,6 +195,11 @@ body.dragging .drop-hint { border-color: var(--accent); background: rgba(63, 209
 .reel-item .ctl button:hover { color: var(--text); background: #283443; }
 .reel-item .ctl [data-reel] { font-size: 12px; }
 .reel-item .ctl [data-reel="remove"]:hover { color: var(--danger); }
+.reel-item .fx, .reel-item .fx-note { grid-column: 1 / -1; }
+.reel-item .fx { list-style: none; margin: 0; padding: 2px 0 0; display: flex; flex-direction: column; gap: 2px; }
+.reel-item .fx-note { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+.reel-item .fx label { display: flex; gap: 6px; align-items: flex-start; font-size: 11px; color: var(--muted); line-height: 1.35; cursor: pointer; }
+.reel-item .fx input { margin-top: 2px; }
 .suggest-item .add { width: 28px; justify-content: center; padding: 4px 0; font-size: 14px; }
 .suggest-box { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
 .suggest-head h3 { margin: 0; font-size: 13px; font-weight: 600; }
@@ -335,6 +340,8 @@ body.dragging .drop-hint { border-color: var(--accent); background: rgba(63, 209
 .kind[data-kind="shot"] { --k: var(--call-save); }
 .kind[data-kind="chance"] { --k: var(--call-chance); }
 .kind[data-kind="tackle"] { --k: var(--call-tackle); }
+.kind[data-kind="buildup"] { --k: #c58bff; }
+.kind.suggest { margin-right: 4px; }
 .meter .mix { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; font-size: 12px; }
 .meter .mix .muted { flex-basis: 100%; }
 .call-flag {

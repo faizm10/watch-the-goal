@@ -77,3 +77,23 @@ def artwork(kind: str, size: tuple[int, int], text: str) -> bytes:
     buf = BytesIO()
     image.save(buf, format="PNG")
     return buf.getvalue()
+
+
+def kinetic(text: str, size: tuple[int, int], scale: float = 1.0) -> bytes:
+    """A transparent title plate. ``scale`` is the punch (1 = full size).
+
+    The exporter draws one plate and scales it over the first ~0.3 s.
+    """
+    w, h = size
+    image = Image.new("RGBA", (max(1, w), max(1, h)), (0, 0, 0, 0))
+    text = " ".join(str(text or "").split())
+    if text and scale > 0:
+        draw = ImageDraw.Draw(image)
+        unit = min(w, h) * max(0.2, min(1.0, float(scale)))
+        font = _font(draw, text, max(1, round(unit * 0.11)), int(w * 0.86))
+        x, y = w / 2, h * 0.62
+        draw.text((x + 2, y + 3), text, font=font, anchor="mm", fill=(0, 0, 0, 150))
+        draw.text((x, y), text, font=font, anchor="mm", fill=(244, 246, 239, 255))
+    buf = BytesIO()
+    image.save(buf, format="PNG")
+    return buf.getvalue()

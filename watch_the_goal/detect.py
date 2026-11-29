@@ -289,6 +289,57 @@ def reason_kind(reason: str) -> str:
     return re.sub(r"[-+]?\d+(\.\d+)?", "#", reason)
 
 
+# A suggestion's tag, in the order a player reads them. A foul and an assist
+# are not tags: a stoppage away from the goal mouth could be either a foul or
+# a shot the camera missed, and an assist is the buildup already kept in the
+# clip, not a pass the detector can name.
+TAG_WHY = {
+    "goal": "players celebrate, so this looks like a goal",
+    "shot": "play moved in the goal mouth",
+    "chance": "a crowd reaction or a stoppage, away from the goal mouth",
+    "buildup": "the clip keeps the run of play into the moment",
+}
+
+
+def kinds_from_reasons(reasons: list[str]) -> list[str]:
+    """Evidence kinds implied by older clips that stored reasons but not kinds."""
+    text = " ".join(reasons or []).lower()
+    kinds = []
+    if "motion near the marked" in text:
+        kinds.append("goal")
+    if "crowd noise" in text:
+        kinds.append("audio")
+    if "camera followed play" in text:
+        kinds.append("attack")
+    if "play stopped after" in text:
+        kinds.append("lull")
+    return kinds
+
+
+def suggestion_tags(kinds: list[str] | None, review_label: str | None = None) -> list[str]:
+    """The tags a suggestion can stand behind.
+
+    Motion in a marked goal area is a shot: a shot, a save and a goal all
+    look like that. A celebration from AI review is the only thing that
+    makes it a goal. Anything else that was loud or stopped play is a
+    chance. The camera following play in adds buildup beside the other tag.
+    A review that says it is not a highlight clears the tags; the reasons stay.
+    """
+    if review_label == "other":
+        return []
+    found = set(kinds or [])
+    tags: list[str] = []
+    if review_label == "likely_goal":
+        tags.append("goal")
+    elif "goal" in found or review_label in ("save", "near_miss"):
+        tags.append("shot")
+    elif found & {"audio", "attack", "lull", "players"}:
+        tags.append("chance")
+    if "attack" in found:
+        tags.append("buildup")
+    return tags
+
+
 def merge_overlapping(moments: list[Moment], gap: float = MERGE_GAP) -> list[Moment]:
     """Combine moments whose windows overlap (or nearly touch) into one.
 

@@ -138,17 +138,18 @@ watch_the_goal/          the package
   media.py               ffprobe/ffmpeg: probe, frame grab, preview proxy
   signals.py             loudness, motion, goal-box motion, camera pan
   detect.py              events → moments → rank (pure numpy)
+  director.py            edit plan from the anchor, goal box, tag and frame rate
   pipeline.py            one recording: signals → candidates → optional detector
   coach.py               explain, re-tune, resemble, from the user's calls
   review.py              optional Ollama vision review
   writer.py              recap text, offline or Claude/OpenAI/Gemini
   recap.py               PNG title, scoreboard, caption, end-card artwork
-  export.py              per-clip normalise, recap overlays, concat to MP4
+  export.py              per-clip normalise, optional directed render, recap overlays, concat to MP4
   vision/                person detectors, player evidence, model downloads
   static/                index.html, app.js, style.css
 tests/                   pytest; fixtures are tiny videos built with FFmpeg
 scripts/                 demo render, eval, labelling, Playwright e2e
-docs/                    DETECTION.md, BENCHMARKS.md, screenshot
+docs/                    DETECTION.md, DIRECTOR.md, BENCHMARKS.md, screenshot
 demo/                    generated footage (git-ignored) and labels
 .github/workflows/       ci.yml, release.yml
 .agents/skills/          agent skills (mirrored in .claude/skills/)
@@ -209,7 +210,7 @@ Default workspace: `~/WatchTheGoal`.
 - `sources[]` — imported recordings
 - `clips[]` and `order[]` — clips in reel order
 - `exports[]` — finished MP4s
-- `settings` — template, title, end card, layout, detector, AI review config
+- `settings` — template, title, end card, layout, style (`none`, `cinematic`, `hype`), detector, AI review config
 
 A **source**:
 
@@ -236,12 +237,14 @@ A **clip**:
 | `status` | `candidate`, `kept`, or `skipped` |
 | `origin` | `detected`, `short-clip`, or manual |
 | `reasons` | plain-language evidence |
+| `tags` | why it was suggested: `shot`, `chance`, `buildup`, and `goal` only after a celebration review. Missing on clips from before this field; filled in when the project opens. |
 | `anchor` | the "finish" time detection used, or null |
 | `edited` | true once the user trims it (then auto-shortening leaves it alone) |
 | `suggested_trim` | optional AI-proposed longer window |
 | `rank` | 1 = strongest suggestion in that recording |
 | `review` | AI verdict, or null |
 | `caption`, `crop` | recap caption; optional framing crop |
+| `plan` | optional edit plan `{style, effects, edited_effects}`. Missing on old projects. An effect is `{id, type, reason, edited, on, ...}` with times in seconds from the clip start. Types: `speed`, `freeze`, `zoom`, `text`. |
 
 Undo keeps up to 60 snapshots. Importing the same path twice is a no-op.
 A trimmed match must be at least 60 seconds. Halftime must sit strictly
@@ -443,6 +446,14 @@ Templates:
   clips, end card. Artwork is local PNG from `recap.py` (Pillow), composited
   by FFmpeg. The player and the export share that artwork via `GET /api/artwork`.
 
+Styles sit beside the template. `none` leaves the picture alone and uses
+the same encode path as before. `cinematic` and `hype` render each clip's
+plan first (slow motion, freeze, zoom, kinetic text), then the usual fit,
+portrait crop, recap overlays and concat. See `docs/DIRECTOR.md`. A plan
+that fails to render falls back to the plain clip. Tagging a clip rewrites
+the effects you have not edited, so the title appears without changing the
+style. The freeze is silence, with a short fade at each speed change.
+
 ---
 
 ## Command line
@@ -508,19 +519,20 @@ responses support HTTP Range so `<video>` can seek.
 | `/api/sources/<id>/live?t=` | JPEG frame → live boxes and signal readout |
 | `/api/models/<name>/download` | fetch YOLOX or RF-DETR |
 | `/api/clips` | `{source_id, start, end}` manual clip |
+| `/api/clips/<id>/plan` | rebuild that clip's edit plan, keeping effects the user edited |
 | `/api/clips/<id>/proposal` | AI suggested trim for one request |
 | `/api/undo` | pop one history snapshot |
 | `/api/recap` | save template, title, end card, scoreboards, captions |
 | `/api/reel/draft` | `{provider, key?, model?}` draft text; does not save |
 | `/api/reel/auto` | `{target}` seconds 1–600, or omit for every suggestion |
 | `/api/order` | `{ids}` reel order |
-| `/api/settings` | layout, detector, ai_review (endpoint must be local) |
+| `/api/settings` | layout, style (`none`, `cinematic`, `hype`), detector, ai_review (endpoint must be local) |
 | `/api/export` | `{layout?}` start export job |
 | `/api/reset` | empty the project; files on disk stay |
 
 ### PATCH
 
-`/api/clips/<id>` — `start`, `end`, `status`, `apply_trim`, `crop`, `expected`.
+`/api/clips/<id>` — `start`, `end`, `status`, `apply_trim`, `crop`, `expected`, `effects` (marks each changed effect `edited`).
 
 ### DELETE
 
@@ -544,8 +556,13 @@ Three columns:
 - **Preview + timeline** — `<video>`, composition canvas (recap framing),
   live overlay, transport, zoomable timeline with candidate / kept / skipped
   clips, evidence ticks, and the user's calls. Scrub tip shows a frame.
-- **Reel** — length meter, auto-fill, ordered clips, suggestions list,
-  template, shape, export.
+- **Reel** — length meter (rendered length when a style is on), auto-fill,
+  ordered clips with each effect and its reason, suggestions list, template,
+  style (None / Cinematic / Hype), shape, export. A styled clip shows its
+  source length and its rendered length. A clip with no finish says it
+  plays straight through. The preview applies the plan on the composition
+  canvas: zoom crop, playback rate, a hold on the freeze, and the same
+  kinetic title plate the export uses.
 
 State comes from `/api/state`. The page does not keep a second source of
 truth.
@@ -654,6 +671,13 @@ optional YOLOX / RF-DETR and Ollama review.
 - Suggestions list under the reel, strongest first, with add-one and add-all.
 - Suggested clips shortened to 5–15 s. Untrimmed suggestions in old projects
   are shortened on open. Clips the user trimmed stay as they are.
+- Each suggestion is tagged from its evidence: shot, chance, buildup, and
+  goal only when AI review sees a celebration. A foul or an assist is not
+  guessed.
+- Cinematic and Hype edit plans: slow motion, freeze, short zoom and a tag
+  title, each with a reason. Style None keeps the previous export path.
+  Tagging updates the title immediately. The reel shows source length and
+  rendered length. See `docs/DIRECTOR.md`.
 
 ---
 

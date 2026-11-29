@@ -3,6 +3,7 @@ import hashlib
 import pytest
 
 from conftest import frame_at
+from watch_the_goal import director
 from watch_the_goal.app import App
 from watch_the_goal.export import ExportClip, ExportError, choose_layout, export_reel
 from watch_the_goal.media import probe
@@ -50,6 +51,40 @@ def test_mixed_phone_formats_export_to_one_mp4(media, tmp_path):
 
     after = {k: hashlib.sha256(media[k].read_bytes()).hexdigest() for k in before}
     assert after == before  # sources untouched
+
+
+def test_hype_export_matches_the_plan_length(media, tmp_path, monkeypatch):
+    info = probe(media["sixty"])
+    body = {
+        "id": "clip_goal", "start": 0.0, "end": info.duration, "anchor": 1.5,
+        "reasons": [], "source_id": "src",
+    }
+    src = {"info": {"fps": 60, "duration": info.duration}, "goal_areas": [], "calls": [
+        {"clip_id": "clip_goal", "label": "goal", "t": 1.5}]}
+    plan = director.build_plan(body, src, "hype")
+    expect = director.output_duration({**body, "plan": plan})
+    assert expect > info.duration  # slow motion and the freeze add time
+    before = media["sixty"].read_bytes()
+    out = tmp_path / "hype.mp4"
+    result = export_reel([
+        ExportClip(str(media["sixty"]), 0, info.duration, info.has_audio, info.width, info.height, plan=plan),
+    ], out, layout="landscape")
+    video, audio = (next(s for s in streams(out) if s["codec_type"] == t) for t in ("video", "audio"))
+    assert video["codec_name"] == "h264"
+    assert audio["codec_name"] == "aac" and int(audio["channels"]) == 2
+    assert result["duration"] == pytest.approx(expect, abs=0.1)
+    assert float(audio["duration"]) == pytest.approx(expect, abs=0.1)
+    assert media["sixty"].read_bytes() == before
+
+    def boom(*_a, **_k):
+        raise RuntimeError("encoder failed")
+
+    monkeypatch.setattr("watch_the_goal.export.render_directed", boom)
+    plain = tmp_path / "plain.mp4"
+    fallback = export_reel([
+        ExportClip(str(media["sixty"]), 0, info.duration, info.has_audio, info.width, info.height, plan=plan),
+    ], plain, layout="landscape")
+    assert fallback["duration"] == pytest.approx(info.duration, abs=0.1)
 
 
 def test_auto_layout_follows_most_footage(media):
