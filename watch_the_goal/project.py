@@ -316,6 +316,8 @@ class Project:
                 plan_before = copy.deepcopy(clip.get("plan"))
                 self._apply_effects(clip, fields["effects"])
             after = (clip["start"], clip["end"])
+            if before != after:
+                director.follow_trim(clip, src, self.settings.get("style") or "none", before[0])
             original.update(clip)
             if plan_before is not None and plan_before != clip.get("plan"):
                 self.history.append(("plan", clip_id, plan_before, copy.deepcopy(clip.get("plan"))))
@@ -432,7 +434,9 @@ class Project:
                     clip = self.clips.get(cid)
                     if not clip or (clip["start"], clip["end"]) != after:
                         continue
+                    old_start = clip["start"]
                     clip["start"], clip["end"] = before
+                    director.follow_trim(clip, self.source(clip["source_id"]), self.settings.get("style") or "none", old_start)
                 elif kind == "plan":
                     clip = self.clips.get(cid)
                     if not clip or clip.get("plan") != after:
