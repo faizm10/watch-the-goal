@@ -62,6 +62,8 @@ def test_hype_export_matches_the_plan_length(media, tmp_path, monkeypatch):
     src = {"info": {"fps": 60, "duration": info.duration}, "goal_areas": [], "calls": [
         {"clip_id": "clip_goal", "label": "goal", "t": 1.5}]}
     plan = director.build_plan(body, src, "hype")
+    for effect in plan["effects"]:
+        effect["on"] = True
     expect = director.output_duration({**body, "plan": plan})
     assert expect > info.duration  # slow motion and the freeze add time
     before = media["sixty"].read_bytes()
