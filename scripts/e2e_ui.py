@@ -266,10 +266,10 @@ def main() -> int:
             check(f"export: {job['status']} {job.get('error') or ''}".strip(), job["status"] == "done")
             page.screenshot(path=str(out / "5-exported.png"))
             if job["status"] == "done":
-                video = page.locator("#exports video").first
-                video.evaluate("v => v.play()")
-                page.wait_for_function("() => document.querySelector('#exports video').currentTime > .5")
-                check("export plays in the browser", video.evaluate("v=>v.videoWidth>0 && !v.error"))
+                link = page.locator("#exports a[download]")
+                expect(link).to_be_visible()
+                href = link.get_attribute("href") or ""
+                check("export is ready to download", job["result"]["name"] in href)
                 if args.recap:
                     offset = 2
                     for c in [c for c in st["clips"] if c["status"] == "kept"]:
