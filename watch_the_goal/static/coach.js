@@ -102,12 +102,35 @@ async function removeCall(sid, callId) {
   } catch (e) { toast(e.message, true); }
 }
 
+let explainToken = 0;
+
+function clipNoteTitle(c) {
+  const t = eventTime(c) ?? (c.start + c.end) / 2;
+  const when = fmt(t, false);
+  const call = callFor(c);
+  if (call) return `Your call: ${CALL_TEXT[call.label]} at ${when}`;
+  const tags = suggestTags(c);
+  if (tags.length) {
+    const names = tags.map((tag) => tag.charAt(0).toUpperCase() + tag.slice(1));
+    return `${names.join(" · ")} at ${when}`;
+  }
+  return `This clip at ${when}`;
+}
+
+function noteForClip(c) {
+  if (!c || !$("coach-note")) return;
+  const t = eventTime(c) ?? (c.start + c.end) / 2;
+  explainAt(c.source_id, t, callFor(c)?.label, clipNoteTitle(c));
+}
+
 async function explainAt(sid, t, label, title) {
+  const token = ++explainToken;
   try {
     const q = new URLSearchParams({ t: t.toFixed(2), ...(label ? { label } : {}) });
     const ex = await api("GET", `/api/sources/${sid}/explain?${q}`);
+    if (token !== explainToken) return;
     showCoachNote(sid, title, ex, (srcById(sid)?.calls || []).length);
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { if (token === explainToken) toast(e.message, true); }
 }
 
 function walkClips(sid) {
