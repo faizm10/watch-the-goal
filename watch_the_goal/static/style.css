@@ -225,7 +225,9 @@ body.dragging .drop-hint { border-color: var(--accent); background: rgba(63, 209
 .exports .btn { flex: 1; justify-content: center; }
 .chat { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 0; }
 .chat-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.chat-row .who { flex: 0 1 168px; }
+.chat-row .who { flex: 0 1 214px; }
+.who button { gap: 5px; }
+.who .mark { width: 13px; height: 13px; flex: none; }
 .chat-row input { flex: 1; min-width: 140px; }
 .chat-log { max-height: 72px; overflow: auto; font-size: 12px; }
 .chat-log:empty { display: none; }
