@@ -305,6 +305,8 @@ class Handler(BaseHTTPRequestHandler):
                     p.settings.update(template=template, title=title, end_card=end)
                     p.save()
                 return self.send_json({"ok": True})
+            if path == "/api/chat":
+                return self.send_json(self.app.chat(str(body.get("provider") or ""), str(body.get("message") or "")))
             if path == "/api/reel/draft":
                 return self.send_json(self.app.draft_text(str(body.get("provider", "detection")),
                                                           str(body.get("key") or ""), str(body.get("model") or "")))
