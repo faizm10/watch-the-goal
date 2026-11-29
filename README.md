@@ -57,9 +57,10 @@ Without uv: `pip install .` then `watch-the-goal`.
    and re-ranks the suggestions.
 5. **Arrange.** Drag clips in the Reel panel, aim for 30–60 seconds, and press
    **Play**. Click a clip to trim it. Move and remove appear on the row.
-   Under the preview, **Claude** or **ChatGPT** can do the same from a sentence
-   ("start clip 2 two seconds later", "hold longer on the goal"). The green
-   underline means that login is already on this machine. The footage stays here.
+   On the reel, **Claude** or **ChatGPT** can do the same from a sentence
+   ("start clip 2 two seconds later", "hold longer on the goal", "caption it 1-0 for Naanstp").
+   The green underline means that login is already on this machine. Claude uses
+   the Claude Code login. ChatGPT uses `codex login`. The footage stays here.
    Below the reel, **Suggestions** lists every moment not in it yet: **+** adds
    one, **All** adds them all. **Fill** keeps the
    strongest ones until the reel is about the length you pick (one **Undo**
