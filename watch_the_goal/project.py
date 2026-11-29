@@ -107,6 +107,11 @@ class Project:
             if (c["origin"] == "detected" and not c["edited"] and c.get("anchor") is not None
                     and c["end"] - c["start"] > MAX_CLIP and c["source_id"] in durations):
                 c["start"], c["end"] = fit_window(c["start"], c["end"], c["anchor"], durations[c["source_id"]])
+            plan = c.get("plan")
+            if isinstance(plan, dict):
+                for effect in plan.get("effects") or []:
+                    if not effect.get("edited"):
+                        effect["on"] = False
             if c.get("origin") == "detected" and "tags" not in c:
                 review = c.get("review") or {}
                 label = review.get("label") if review.get("status") == "done" else None
@@ -338,8 +343,17 @@ class Project:
         allowed = {"on", "from", "to", "rate", "at", "hold", "in_dur", "out_dur", "dur",
                    "scale", "text", "anim", "target", "ease"}
         for upd in updates:
-            if not isinstance(upd, dict) or upd.get("id") not in by_id:
+            if not isinstance(upd, dict):
                 raise ProjectError("Unknown effect.")
+            if upd.get("id") not in by_id:
+                kind = str(upd.get("type") or "")
+                if not kind and isinstance(upd.get("id"), str) and upd["id"].startswith("fx_"):
+                    kind = upd["id"][3:]
+                if kind not in ("speed", "freeze", "zoom", "text"):
+                    raise ProjectError("Unknown effect.")
+                effect = self._new_effect(kind)
+                plan["effects"].append(effect)
+                by_id[effect["id"]] = effect
             effect = by_id[upd["id"]]
             for key, value in upd.items():
                 if key not in allowed:
@@ -349,6 +363,21 @@ class Project:
             effect["edited"] = True
         plan["edited_effects"] = [e["id"] for e in plan["effects"] if e.get("edited")]
         clip["plan"] = plan
+
+    @staticmethod
+    def _new_effect(kind: str) -> dict:
+        """A blank effect the chat can fill in. The snapshot still has the old plan."""
+        blank = {"id": f"fx_{kind}", "type": kind, "on": False, "edited": False, "reason": "set from the chat"}
+        if kind == "freeze":
+            blank.update(at=0.0, hold=0.8)
+        elif kind == "speed":
+            blank.update(**{"from": 0.0, "to": 0.2, "rate": 0.5})
+        elif kind == "zoom":
+            blank.update(at=0.0, in_dur=0.3, hold=0.8, out_dur=0.3, scale=1.35,
+                         target={"x": 0.5, "y": 0.5}, ease="smooth")
+        else:
+            blank.update(at=0.0, dur=1.5, text="", anim="fade")
+        return blank
 
     @staticmethod
     def _check_effect_value(key: str, value) -> None:
@@ -445,6 +474,11 @@ class Project:
                         clip.pop("plan", None)
                     else:
                         clip["plan"] = before
+                elif kind == "caption":
+                    clip = self.clips.get(cid)
+                    if not clip or (clip.get("caption") or "") != after:
+                        continue
+                    clip["caption"] = before
                 elif kind == "status":
                     # Only clips still as the edit left them; the user may have changed some since.
                     still = [c for c in before if c in self.clips and self.clips[c]["status"] == after[c]]
@@ -460,6 +494,21 @@ class Project:
                 self.save()
                 return {"kind": kind, "clip_id": cid}
             raise ProjectError("No edit to undo.")
+
+    def set_caption(self, clip_id: str, text: str) -> str:
+        """The recap lower third for one clip. The words are the user's."""
+        text = " ".join(str(text or "").split())
+        if len(text) > 60:
+            raise ProjectError("A caption must be 60 characters or fewer.")
+        with self.lock:
+            clip = self.clip(clip_id)
+            before = clip.get("caption") or ""
+            if before == text:
+                return text
+            clip["caption"] = text
+            self.history.append(("caption", clip_id, before, text))
+            self.save()
+            return text
 
     def delete_clip(self, clip_id: str) -> None:
         with self.lock:
