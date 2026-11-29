@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import coach, detect, pipeline, review, signals, writer
+from . import chat, coach, detect, pipeline, review, signals, writer
 from . import director
 from .export import ExportClip, export_reel
 from .jobs import Job, JobRunner
@@ -32,6 +32,7 @@ class App:
         self._live_lock = threading.Lock()  # one OpenCV net, one frame at a time
         self._live: tuple[str, object] | None = None
         self._keys: dict[str, str] = {}  # provider -> API key pasted this session; never written to disk
+        self._chat: dict[str, list[dict]] = {}  # recent chat turns; text only, not saved
 
     # -------------------------------------------------------------- import
 
@@ -460,6 +461,31 @@ class App:
         with self.project.lock:
             facts = writer.facts(self.project)
         return writer.draft(facts, provider, self._keys.get(provider), model.strip() or None)
+
+    def chat(self, provider: str, message: str) -> dict:
+        """Ask Claude or ChatGPT to edit the reel. The reply is applied and saved."""
+        message = " ".join(str(message or "").split())
+        if not message:
+            raise ProjectError("Say what to change.")
+        if len(message) > 500:
+            raise ProjectError("Keep that to one or two sentences.")
+        if provider not in ("claude", "openai"):
+            raise ProjectError("Pick Claude or ChatGPT.")
+        history = list(self._chat.get(provider, []))
+        with self.project.lock:
+            board = chat.listing(self.project)
+        raw = writer.complete(
+            provider, chat.prompt(board, history, message),
+            key=self._keys.get(provider), system=chat.SYSTEM, schema=None,
+        )
+        parsed = chat.parse_reply(raw)
+        applied, notes = chat.apply_edits(self.project, parsed["edits"])
+        say = parsed["say"]
+        if notes:
+            say = f"{say.rstrip('.')}." + " " + " ".join(notes)
+        history.append({"user": message, "say": say})
+        self._chat[provider] = history[-6:]
+        return {"say": say, "edits": applied, "provider": provider}
 
     # -------------------------------------------------------------- export
 
