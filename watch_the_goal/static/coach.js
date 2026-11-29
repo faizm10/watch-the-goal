@@ -189,8 +189,7 @@ function showCoachNote(sid, title, ex, calls) {
   const s = srcById(sid);
   const el = $("coach-note");
   const retune = s?.kind === "long" && calls
-    ? `<div class="row"><button class="btn small" data-act="retune" data-src="${sid}">Re-tune from my calls</button>
-        <span class="muted small">${calls} call${calls === 1 ? "" : "s"} on this recording. Re-tuning moves its bars just far enough to agree with them.</span></div>`
+    ? `<div class="row"><button class="btn small" data-act="retune" data-src="${sid}" title="Move this recording's thresholds to agree with these calls">Re-tune</button></div>`
     : "";
   el.innerHTML = `<h4><span>${esc(title)}</span><span class="spacer"></span>
       <button class="btn small ghost" data-act="close-note" aria-label="Close">✕</button></h4>
@@ -211,9 +210,10 @@ async function retune(sid) {
 function coachHtml(s, busy) {
   if (s.kind !== "long") return "";
   const calls = s.calls || [];
+  if (!calls.length && !s.coaching && !s.tuning) return "";
   const counts = CALLS.map(([k]) => [k, calls.filter((c) => c.label === k).length]).filter(([, n]) => n);
   const summary = counts.map(([k, n]) => `${n} ${n === 1 ? CALL_TEXT[k] : CALL_PLURAL[k]}`).join(" · ");
-  let html = `<div class="coach"><div>Your calls: ${summary || "none yet"}${s.tuning ? ' <span class="badge tuned" title="Thresholds learned from your calls">tuned</span>' : ""}</div>`;
+  let html = `<div class="coach"><div>${summary || "No tags"}${s.tuning ? ' <span class="badge tuned" title="Thresholds learned from your calls">tuned</span>' : ""}</div>`;
   const co = s.coaching;
   if (co) {
     const highs = co.calls.filter((c) => c.label !== "other");
@@ -229,11 +229,9 @@ function coachHtml(s, busy) {
     const basis = calls.map((c) => `${c.id}:${c.label}`).sort().join(",");
     if (co.basis != null && basis !== co.basis) html += `<div class="status">You've made calls since. Re-tune to use them.</div>`;
     if (lines.length) html += `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`;
-  } else if (!calls.length) {
-    html += `<div class="muted">Tag suggestions with 1–5, or press the same keys on a moment it missed. Then re-tune.</div>`;
   }
   html += `<div class="actions">
-      <button class="btn small" data-act="retune" ${!calls.length || busy ? "disabled" : ""} title="Move this recording's thresholds to agree with your calls, then re-analyse">Re-tune from my calls</button>
+      <button class="btn small" data-act="retune" ${!calls.length || busy ? "disabled" : ""} title="Move this recording's thresholds to agree with your calls, then re-analyse">Re-tune</button>
       ${s.tuning ? `<button class="btn small ghost" data-act="untune" ${busy ? "disabled" : ""} title="Back to the default thresholds">Use defaults</button>` : ""}
       ${calls.length ? `<a class="btn small ghost" href="/api/sources/${s.id}/labels.json" download title="Your calls in the format scripts/eval_highlights.py reads">labels.json</a>` : ""}
     </div></div>`;
@@ -459,9 +457,5 @@ function reelMix(items) {
   const have = KINDS.filter(([k]) => counts[k]).map(([k, plural]) =>
     `<span class="kind" data-kind="${k}">${counts[k]} ${counts[k] === 1 ? k : plural}</span>`);
   if (untagged) have.push(`<span class="kind">${untagged} untagged</span>`);
-  const missing = KINDS.filter(([k]) => !counts[k]).map(([, plural]) => plural);
-  const tail = missing.length
-    ? `<span class="muted">No ${missing.length > 1 ? `${missing.slice(0, -1).join(", ")} or ${missing.at(-1)}` : missing[0]} yet. Tag them as you watch: 1 goal, 2–3 shot, 4 chance, 5 tackle.</span>`
-    : "";
-  return `${have.join(" ")} ${tail}`;
+  return have.join(" ");
 }
