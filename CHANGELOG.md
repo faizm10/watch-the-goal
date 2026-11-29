@@ -7,6 +7,10 @@ All notable changes to Watch the Goal are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Cinematic and Hype styles. Each clip gets an edit plan from its finish,
+  goal box and tag: slow motion, a freeze frame, a short zoom and a title
+  such as `GOAL · 47'`. Effects say why, and an effect you change is kept.
+  Style None exports exactly as before. See [docs/DIRECTOR.md](docs/DIRECTOR.md).
 - AI review asks a second, narrower question about each moment: are players
   celebrating a goal? A "yes" makes it a likely goal, with what the model saw
   as the reason. In testing on a real match it never called a non-goal a

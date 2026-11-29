@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from . import coach, detect, pipeline, review, signals, writer
+from . import director
 from .export import ExportClip, export_reel
 from .jobs import Job, JobRunner
 from .media import VIDEO_EXTENSIONS, MediaError, make_preview_proxy, probe
@@ -427,6 +428,7 @@ class App:
     def export(self, layout: str = "auto") -> Job:
         with self.project.lock:
             recap = self.project.settings.get("template") == "recap"
+            style = self.project.settings.get("style") or "none"
             title = self.project.settings.get("title", "") if recap else ""
             end = self.project.settings.get("end_card", "") if recap else ""
             reel = self.project.reel()
@@ -434,12 +436,16 @@ class App:
             clips = []
             for i, c in enumerate(reel):
                 s = sources[c["source_id"]]
+                plan = None
+                if style in director.STYLES:
+                    plan = c.get("plan") or director.build_plan(c, s, style)
                 clips.append(ExportClip(
                     path=s["path"], start=c["start"], end=c["end"],
                     has_audio=s["info"]["has_audio"], width=s["info"]["width"], height=s["info"]["height"],
                     crop=c.get("crop"), board=board_text(s.get("scoreboard", {})) if recap else "",
                     caption=c.get("caption", "") if recap else "", fade=FADE_SECONDS if recap else 0.0,
                     label=f"clip {i + 1} ({s['name']} {fmt_time(c['start'])})",
+                    plan=plan,
                 ))
         out = self.project.workspace / "exports" / f"reel-{time.time_ns()}.mp4"
 

@@ -14,6 +14,69 @@ function outputLayout() {
 }
 
 let lastFrame = "";
+let freezeHold = null; // {clipId, at, until} while the finish is held
+
+function smoothstep(t) {
+  t = Math.min(1, Math.max(0, t));
+  return t * t * (3 - 2 * t);
+}
+function planOn(c) {
+  return !!c && (data.settings.style || "none") !== "none" && (c.plan?.effects || []).some((e) => e.on !== false);
+}
+function effectOf(c, type) {
+  return (c?.plan?.effects || []).find((e) => e.type === type && e.on !== false) || null;
+}
+function zoomAmount(c) {
+  const z = effectOf(c, "zoom");
+  if (!z) return 0;
+  const rel = (player.currentTime || 0) - c.start;
+  const anchor = z.at;
+  const holding = freezeHold && freezeHold.clipId === c.id && performance.now() < freezeHold.until;
+  if (holding || (rel >= anchor && rel < anchor + 0.05)) return 1;
+  if (rel < anchor) {
+    if (rel <= anchor - z.in_dur) return 0;
+    return smoothstep((rel - (anchor - z.in_dur)) / z.in_dur);
+  }
+  const t = (rel - anchor) / (z.out_dur || 0.4);
+  return 1 - smoothstep(t);
+}
+function punchRect(vw, vh, target, scale) {
+  scale = Math.min(1.6, Math.max(1, scale));
+  const cw = vw / scale, ch = vh / scale;
+  const x = Math.min(Math.max(0, (target?.x ?? 0.5) * vw - cw / 2), vw - cw);
+  const y = Math.min(Math.max(0, (target?.y ?? 0.5) * vh - ch / 2), vh - ch);
+  return [x, y, cw, ch];
+}
+function syncDirectorRate() {
+  const c = clipById(sel.clipId);
+  const base = Number($("speed")?.value || 1);
+  if (!planOn(c) || loaded.sourceId !== c.source_id) {
+    if (Math.abs(player.playbackRate - base) > 0.02) player.playbackRate = base;
+    return;
+  }
+  const rel = player.currentTime - c.start;
+  const freeze = effectOf(c, "freeze");
+  if (freezeHold && freezeHold.clipId === c.id && performance.now() < freezeHold.until) return;
+  if (freeze && !player.paused && rel >= freeze.at - 0.03 && rel < freeze.at + 0.08
+      && !(freezeHold && freezeHold.clipId === c.id && freezeHold.done)) {
+    player.pause();
+    const ms = (freeze.hold * 1000) / base;
+    freezeHold = { clipId: c.id, at: freeze.at, until: performance.now() + ms, done: true };
+    const token = freezeHold;
+    setTimeout(() => {
+      if (freezeHold !== token) return;
+      const jump = c.start + freeze.at + 0.05;
+      if (player.currentTime < jump) player.currentTime = Math.min(c.end - 0.04, jump);
+      player.play().catch(() => {});
+    }, ms);
+    return;
+  }
+  let rate = 1;
+  const speed = effectOf(c, "speed");
+  if (speed && rel >= speed.from && rel < speed.to) rate = Math.min(1, Math.max(0.5, speed.rate || 1));
+  const next = base * rate;
+  if (Math.abs(player.playbackRate - next) > 0.02) player.playbackRate = next;
+}
 const images = new Map();
 function layer(kind, layout, text) {
   const url = "/api/artwork?" + new URLSearchParams({ kind, layout, text });
@@ -32,7 +95,8 @@ function compose() {
   const c = clipById(sel.clipId);
   const shape = shapeForPreview;
   const recap = data.settings.template === "recap";
-  const show = !!c && (recap || reelQueue || shape === "portrait");
+  const directed = planOn(c);
+  const show = !!c && (recap || reelQueue || shape === "portrait" || directed);
   canvas.hidden = !show;
   player.style.visibility = show ? "hidden" : "";
   if (!show) { lastFrame = ""; return; }
@@ -43,7 +107,8 @@ function compose() {
   const title = card === "title" ? data.settings.title : card === "end" ? data.settings.end_card : "";
   const caption = recap && !title ? c.caption || "" : "";
   if (!title && player.readyState < 2 && lastFrame) return; // Keep the last picture while scrubbing.
-  const key = [player.currentTime, player.readyState, player.videoWidth, c.id, c.crop, shape, recap, text, card, title, caption].join("|");
+  const key = [player.currentTime, player.readyState, player.videoWidth, c.id, c.crop, shape, recap, text, card, title, caption,
+    data.settings.style, freezeHold && freezeHold.until, (c.plan?.effects || []).map((e) => e.id + (e.on === false ? "0" : "1")).join(",")].join("|");
   if (key === lastFrame) return;
   lastFrame = key;
   const [ow, oh] = layouts[shape];
@@ -55,7 +120,15 @@ function compose() {
   if (!title && player.readyState >= 2 && player.videoWidth && loaded.sourceId === c.source_id) {
     const vw = player.videoWidth, vh = player.videoHeight;
     const cover = Math.max(w / vw, h / vh), fit = Math.min(w / vw, h / vh);
-    if (shape === "portrait" && c.crop != null) {
+    const amount = directed ? zoomAmount(c) : 0;
+    const zoom = effectOf(c, "zoom");
+    if (amount > 0.01 && zoom) {
+      const scale = 1 + ((zoom.scale || 1) - 1) * amount;
+      const [sx, sy, sw, sh] = punchRect(vw, vh, zoom.target, scale);
+      const zoomFit = Math.min(w / sw, h / sh);
+      const dw = sw * zoomFit, dh = sh * zoomFit;
+      ctx.drawImage(player, sx, sy, sw, sh, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    } else if (shape === "portrait" && c.crop != null) {
       ctx.drawImage(player, (w - vw * cover) * c.crop, (h - vh * cover) / 2, vw * cover, vh * cover);
     } else {
       if (Math.abs(cover - fit) > .001) {
@@ -70,7 +143,22 @@ function compose() {
     const img = layer(card || "board", shape, title || text);
     if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, w, h);
   }
+  const line = effectOf(c, "text");
   const into = player.currentTime - c.start, len = clipLen(c);
+  if (line && into >= line.at && into <= line.at + (line.dur || 1)) {
+    const punch = 0.72 + 0.28 * smoothstep((into - line.at) / 0.3);
+    ctx.save();
+    ctx.translate(w / 2, h * 0.62);
+    ctx.scale(punch, punch);
+    ctx.font = `600 ${Math.round(h * 0.09)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(0,0,0,.45)";
+    ctx.fillText(line.text, 2, 3);
+    ctx.fillStyle = "#f4f6ef";
+    ctx.fillText(line.text, 0, 0);
+    ctx.restore();
+  }
   if (caption && into >= 0) {
     const [a, b] = captionWindow(len);
     const alpha = Math.max(0, Math.min(1, (into - a) / CAPTION_EASE, 1 - (into - b) / CAPTION_EASE));

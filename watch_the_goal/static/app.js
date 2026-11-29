@@ -40,6 +40,23 @@ const clipById = (id) => data.clips.find((c) => c.id === id);
 const clipsFor = (sid) => data.clips.filter((c) => c.source_id === sid).sort((a, b) => a.start - b.start);
 const reel = () => data.clips.filter((c) => c.status === "kept");
 const clipLen = (c) => c.end - c.start;
+// Same sum as director.output_duration: slow motion stretches, a freeze adds its hold.
+function outputDuration(c) {
+  const base = Math.max(0, c.end - c.start);
+  let extra = 0;
+  for (const e of c.plan?.effects || []) {
+    if (e.on === false) continue;
+    if (e.type === "speed") {
+      const span = Math.max(0, Math.min(base, e.to) - Math.max(0, e.from));
+      const rate = Math.min(1, Math.max(0.5, e.rate || 1));
+      if (rate > 0 && rate < 1) extra += span * (1 / rate - 1);
+    } else if (e.type === "freeze") extra += Math.max(0, e.hold || 0);
+  }
+  return base + extra;
+}
+function playedLen(c) {
+  return (data.settings.style || "none") === "none" ? clipLen(c) : outputDuration(c);
+}
 const jobFor = (sid, kind) => data.jobs.find((j) => j.target === sid && j.kind === kind && j.status === "running");
 const LABEL_TEXT = { likely_goal: "likely goal", save: "save", near_miss: "near miss", other: "not a highlight", uncertain: "uncertain" };
 function bestFirst() {
@@ -131,6 +148,7 @@ function render() {
   $("undo-btn").disabled = !data.can_undo;
   $("template-select").value = data.settings.template || "plain";
   $("details-btn").hidden = data.settings.template !== "recap";
+  $("style-select").value = data.settings.style || "none";
   $("layout-select").value = data.settings.layout || "auto";
 }
 
@@ -451,7 +469,7 @@ function renderReel() {
   if (dragging) return;
   const items = reel();
   const recap = items.length && data.settings.template === "recap";
-  const total = items.reduce((a, c) => a + clipLen(c), (recap && data.settings.title ? 2 : 0) + (recap && data.settings.end_card ? 3 : 0));
+  const total = items.reduce((a, c) => a + playedLen(c), (recap && data.settings.title ? 2 : 0) + (recap && data.settings.end_card ? 3 : 0));
   const scale = Math.max(90, total * 1.1);
   let note;
   if (!items.length) note = "Keep clips to build the reel. Aim for 30–60 seconds.";
@@ -473,8 +491,9 @@ function renderReel() {
       return `<li class="reel-item ${c.id === sel.clipId ? "sel" : ""} ${c.id === playingId ? "playing" : ""}" draggable="true" data-clip="${c.id}">
         <span class="n" title="Drag to reorder">${i + 1}</span>
         <img src="${frameUrl(s.id, Math.min(c.anchor ?? c.start + clipLen(c) / 2, s.info.duration - 0.1), 160)}" alt="" loading="lazy">
-        <div class="t"><div>${kindOf(c) ? `<span class="kind" data-kind="${kindOf(c)}">${kindOf(c)}</span> ` : ""}${esc(s.name)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)} · ${clipLen(c).toFixed(1)}s</div>${recap && c.caption ? `<div class="cap">“${esc(c.caption)}”</div>` : ""}</div>
+        <div class="t"><div>${kindOf(c) ? `<span class="kind" data-kind="${kindOf(c)}">${kindOf(c)}</span> ` : ""}${esc(s.name)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)} · ${playedLen(c).toFixed(1)}s</div>${recap && c.caption ? `<div class="cap">“${esc(c.caption)}”</div>` : ""}</div>
         <div class="ctl"><button data-reel="edit" aria-label="Edit" data-help="Trim this clip in the editor.">✎</button><button data-move="-1" aria-label="Move up" data-help="Move this clip earlier in the reel.">▲</button><button data-reel="remove" aria-label="Remove from reel" data-help="Take this clip out of the reel. It goes back to the suggestions.">✕</button><button data-move="1" aria-label="Move down" data-help="Move this clip later in the reel.">▼</button></div>
+        ${effectList(c)}
       </li>`;
     }).join("")
     : `<li class="reel-empty">Nothing kept yet. Add suggestions below, auto-fill, or add a clip at the playhead.</li>`;
@@ -515,6 +534,12 @@ function renderSuggestions() {
       <button class="btn small add" data-add aria-label="Add to reel" data-help="Add this clip to the reel.">+</button>
     </li>`;
   }).join("");
+}
+
+function effectList(c) {
+  if ((data.settings.style || "none") === "none" || !c.plan?.effects?.length) return "";
+  return `<ul class="fx">${c.plan.effects.map((e) =>
+    `<li><label><input type="checkbox" data-fx="${esc(e.id)}" ${e.on === false ? "" : "checked"}> ${esc(e.reason)}</label></li>`).join("")}</ul>`;
 }
 
 function editClip(id) {
@@ -623,6 +648,7 @@ function playReelAt(index) {
 }
 
 function tick() {
+  syncDirectorRate();
   compose();
   liveTick();
   const t = player.currentTime || 0;
@@ -688,7 +714,12 @@ async function patchClip(id, fields) {
   const c = clipById(id);
   if (!c) return;
   if ("start" in fields || "end" in fields || fields.apply_trim) { player.pause(); stopAt = null; }
-  Object.assign(c, fields); // optimistic
+  if (fields.effects && c.plan) {
+    for (const upd of fields.effects) {
+      const effect = c.plan.effects.find((e) => e.id === upd.id);
+      if (effect) Object.assign(effect, upd, { edited: true });
+    }
+  } else Object.assign(c, fields); // optimistic
   render();
   try {
     const { clip } = await api("PATCH", `/api/clips/${id}`, fields);
@@ -1220,6 +1251,12 @@ function wire() {
   const list = $("reel-list");
   let dragId = null;
   list.addEventListener("click", (e) => {
+    const fx = e.target.closest("[data-fx]");
+    if (fx) {
+      const li = fx.closest(".reel-item");
+      patchClip(li.dataset.clip, { effects: [{ id: fx.dataset.fx, on: fx.checked }] });
+      return;
+    }
     const li = e.target.closest(".reel-item");
     if (!li) return;
     const mv = e.target.closest("[data-move]");
@@ -1282,6 +1319,16 @@ function wire() {
       if (reelQueue === queue) queue.timer = setTimeout(() => playReelAt(0), 2000);
     } else playReelAt(0);
   });
+  $("style-select").addEventListener("change", async (e) => {
+    stopReel();
+    try {
+      await api("POST", "/api/settings", { style: e.target.value });
+      await refresh(true);
+    } catch (err) {
+      toast(err.message, true);
+      e.target.value = data.settings.style || "none";
+    }
+  });
   $("layout-select").addEventListener("change", async e => {
     stopReel();
     try {
@@ -1290,7 +1337,13 @@ function wire() {
       if (!sel.clipId && reel().length) selectClip(reel()[0].id);
     } catch (err) { toast(err.message, true); }
   });
-  player.addEventListener("seeked", () => { lastFrame = ""; compose(); });
+  player.addEventListener("seeked", () => {
+    const c = clipById(sel.clipId);
+    const freeze = c && effectOf(c, "freeze");
+    if (!freeze || player.currentTime < c.start + freeze.at - 0.08) freezeHold = null;
+    lastFrame = "";
+    compose();
+  });
   player.addEventListener("pause", updatePlayheads);
   player.addEventListener("error", () => {
     const s = srcById(loaded.sourceId);

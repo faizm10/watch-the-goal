@@ -329,3 +329,10 @@ Good first projects, roughly in order of payoff:
 
 Whatever you add, keep two rules: every suggestion must say *why* in words a
 player understands, and nothing may claim a confidence the system can't back up.
+
+## 9. From a moment to a cut
+
+The auto-director does not change the thresholds above. It reads the anchor,
+the goal box named in the reasons, the frame rate, and your tag, and turns
+those into slow motion, a freeze, a short zoom and a title. See
+[DIRECTOR.md](DIRECTOR.md).

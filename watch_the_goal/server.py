@@ -268,6 +268,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"job": self.app.reset_tuning(m.group(1)).to_dict()})
             if m := re.fullmatch(r"/api/models/([\w-]+)/download", path):
                 return self.send_json({"job": self.app.download_model(m.group(1)).to_dict()})
+            if m := re.fullmatch(r"/api/clips/(\w+)/plan", path):
+                return self.send_json({"clip": p.rebuild_plan(m.group(1))})
             if path == "/api/clips":
                 clip = p.add_manual_clip(body["source_id"], float(body["start"]), float(body["end"]))
                 return self.send_json({"clip": clip})
@@ -307,6 +309,8 @@ class Handler(BaseHTTPRequestHandler):
                 p.reorder(body.get("ids", []))
                 return self.send_json({"ok": True})
             if path == "/api/settings":
+                if "style" in body:
+                    p.set_style(str(body["style"]))
                 if "layout" in body:
                     p.settings["layout"] = body["layout"]
                 if "detector" in body:
@@ -334,7 +338,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if m := re.fullmatch(r"/api/clips/(\w+)", path):
                 body = self.read_json()
-                allowed = {k: body[k] for k in ("start", "end", "status", "apply_trim", "crop", "expected") if k in body}
+                allowed = {k: body[k] for k in ("start", "end", "status", "apply_trim", "crop", "expected", "effects") if k in body}
                 return self.send_json({"clip": self.app.project.update_clip(m.group(1), **allowed)})
             return self.send_error_json("Not found", 404)
         except USER_ERRORS as exc:
