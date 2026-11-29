@@ -57,12 +57,6 @@ function outputDuration(c) {
 function playedLen(c) {
   return (data.settings.style || "none") === "none" ? clipLen(c) : outputDuration(c);
 }
-function lengthLabel(c) {
-  const src = clipLen(c), played = playedLen(c);
-  if ((data.settings.style || "none") !== "none" && played - src > 0.12)
-    return `${src.toFixed(1)}s source · ${played.toFixed(1)}s reel`;
-  return `${src.toFixed(1)}s`;
-}
 const jobFor = (sid, kind) => data.jobs.find((j) => j.target === sid && j.kind === kind && j.status === "running");
 const LABEL_TEXT = { likely_goal: "likely goal", save: "save", near_miss: "near miss", other: "not a highlight", uncertain: "uncertain" };
 function bestFirst() {
@@ -153,20 +147,20 @@ function render() {
   $("drop-hint").hidden = data.sources.length > 2;
   $("undo-btn").disabled = !data.can_undo;
   $("template-select").value = data.settings.template || "plain";
-  $("details-btn").hidden = data.settings.template !== "recap";
   $("style-select").value = data.settings.style || "none";
   $("layout-select").value = data.settings.layout || "auto";
+  paintLook();
+  paintWriters();
+  if (typeof renderWalk === "function") renderWalk();
 }
 
 function renderSources() {
   const html = data.sources.map((s) => {
     const info = s.info;
     const badges = [];
-    badges.push(s.kind === "long" ? `<span class="badge long">Long recording</span>` : `<span class="badge">Short clip</span>`);
     if (info.orientation === "portrait") badges.push(`<span class="badge">Portrait</span>`);
     if (info.rotation) badges.push(`<span class="badge">Rotated ${info.rotation}°</span>`);
     if (info.fps >= 48) badges.push(`<span class="badge">${Math.round(info.fps)} fps</span>`);
-    badges.push(`<span class="badge">${info.width}×${info.height}</span>`);
     if (!info.has_audio) badges.push(`<span class="badge warn">No audio</span>`);
     if (s.preview === "pending") badges.push(`<span class="badge warn">${esc(info.video_codec.toUpperCase())} · preparing preview</span>`);
     if (s.goal_areas.length) badges.push(`<span class="badge">${s.goal_areas.length} goal${s.goal_areas.length > 1 ? "s" : ""} marked</span>`);
@@ -181,7 +175,7 @@ function renderSources() {
       const clips = clipsFor(s.id);
       if (s.kind === "long") {
         const cand = clips.filter((c) => c.origin === "detected").length;
-        status = `<div class="status">${cand ? `${cand} suggested moment${cand > 1 ? "s" : ""}` : "No clear moments found. Scrub and add clips by hand."} · used ${esc(a.used.join(", "))}</div>`;
+        status = `<div class="status" title="${esc(a.used.join(", "))}">${cand ? `${cand} moments` : "No clear moments"}</div>`;
         for (const note of a.notes || []) status += `<div class="status err">${esc(note)}</div>`;
       } else {
         const trim = clips.find((c) => c.suggested_trim);
@@ -397,6 +391,7 @@ function renderEditor() {
   const moment = eventTime(c);
   ed.hidden = false;
   ed.innerHTML = `
+    ${effectList(c)}
     <div class="editor-head">
       <span class="editor-title" title="${rank ? "Rank among this recording's suggestions, strongest first" : ""}">${origin}${rank} · ${esc(s.name)}</span>
       ${suggestHtml(c)}
@@ -479,32 +474,23 @@ function renderReel() {
   const recap = items.length && data.settings.template === "recap";
   const total = items.reduce((a, c) => a + playedLen(c), (recap && data.settings.title ? 2 : 0) + (recap && data.settings.end_card ? 3 : 0));
   const scale = Math.max(90, total * 1.1);
-  let note;
-  if (!items.length) note = "Keep clips to build the reel. Aim for 30–60 seconds.";
-  else if (total < 30) note = `${(30 - total).toFixed(0)}s under the 30–60s sweet spot.`;
-  else if (total <= 60) note = "In the 30–60s sweet spot for a group chat.";
-  else note = `${(total - 60).toFixed(0)}s over 60s. Skip or trim a clip, or export anyway.`;
   $("meter").innerHTML = `
-    <div class="total">${fmtDur(total)}</div>
-    <div class="bar"><div class="band" style="left:${(30 / scale) * 100}%;width:${(30 / scale) * 100}%"></div>
-      <div class="fill ${total > 60 ? "over" : ""}" style="width:${Math.min(100, (total / scale) * 100)}%"></div></div>
-    <div class="note">${note}</div>
-    ${items.length ? `<div class="mix">${reelMix(items)}</div>` : ""}`;
+    <div class="total">${items.length ? fmtDur(total) : "0:00"}</div>
+    <div class="bar" title="The band is 30–60 seconds"><div class="band" style="left:${(30 / scale) * 100}%;width:${(30 / scale) * 100}%"></div>
+      <div class="fill ${total > 60 ? "over" : ""}" style="width:${Math.min(100, (total / scale) * 100)}%"></div></div>`;
   const moveFocus = document.activeElement.closest("[data-move]");
   const focusId = moveFocus?.closest(".reel-item")?.dataset.clip;
   const playingId = reelQueue ? reelQueue.ids[reelQueue.index] : null;
   $("reel-list").innerHTML = items.length
-    ? items.map((c, i) => {
+    ? items.map((c) => {
       const s = srcById(c.source_id);
-      return `<li class="reel-item ${c.id === sel.clipId ? "sel" : ""} ${c.id === playingId ? "playing" : ""}" draggable="true" data-clip="${c.id}">
-        <span class="n" title="Drag to reorder">${i + 1}</span>
-        <img src="${frameUrl(s.id, Math.min(c.anchor ?? c.start + clipLen(c) / 2, s.info.duration - 0.1), 160)}" alt="" loading="lazy">
-        <div class="t"><div>${kindOf(c) ? `<span class="kind" data-kind="${kindOf(c)}">${kindOf(c)}</span> ` : ""}${suggestHtml(c)}${esc(s.name)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)} · ${lengthLabel(c)}</div>${recap && c.caption ? `<div class="cap">“${esc(c.caption)}”</div>` : ""}</div>
-        <div class="ctl"><button data-reel="edit" aria-label="Edit" data-help="Trim this clip in the editor.">✎</button><button data-move="-1" aria-label="Move up" data-help="Move this clip earlier in the reel.">▲</button><button data-reel="remove" aria-label="Remove from reel" data-help="Take this clip out of the reel. It goes back to the suggestions.">✕</button><button data-move="1" aria-label="Move down" data-help="Move this clip later in the reel.">▼</button></div>
-        ${effectList(c)}
+      return `<li class="reel-item ${c.id === sel.clipId ? "sel" : ""} ${c.id === playingId ? "playing" : ""}" draggable="true" data-clip="${c.id}" title="Drag to reorder">
+        <img src="${frameUrl(s.id, Math.min(c.anchor ?? c.start + clipLen(c) / 2, s.info.duration - 0.1), 160)}" alt="">
+        <div class="t"><div>${suggestHtml(c)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)}</div>${recap && c.caption ? `<div class="cap">“${esc(c.caption)}”</div>` : ""}</div>
+        <div class="ctl"><button data-move="-1" aria-label="Move up">▲</button><button data-move="1" aria-label="Move down">▼</button><button data-reel="remove" aria-label="Remove from reel">✕</button></div>
       </li>`;
     }).join("")
-    : `<li class="reel-empty">Nothing kept yet. Add suggestions below, auto-fill, or add a clip at the playhead.</li>`;
+    : `<li class="reel-empty">Nothing kept yet.</li>`;
   if (focusId) $("reel-list").querySelector(`[data-clip="${focusId}"] [data-move="${moveFocus.dataset.move}"]`)?.focus({preventScroll: true});
   const exporting = data.jobs.some((j) => j.kind === "export" && j.status === "running");
   $("export-btn").disabled = !items.length || exporting;
@@ -516,7 +502,7 @@ function renderReel() {
   $("auto-btn").dataset.help = suggested
     ? `Keep the strongest of ${suggested} suggestion${suggested > 1 ? "s" : ""} until the reel is about this long. One Undo puts them back.`
     : "No suggestions left to add. Import a long recording, or un-skip one.";
-  $("preview-reel-btn").textContent = reelQueue ? "Stop preview" : "Preview reel";
+  $("preview-reel-btn").textContent = reelQueue ? "Stop" : "Play";
 }
 
 // Everything not yet in the reel or skipped, strongest first.
@@ -530,16 +516,16 @@ function suggestions() {
 function renderSuggestions() {
   const items = suggestions();
   $("suggest-box").hidden = !items.length;
-  $("suggest-count").textContent = items.length ? `· ${items.length} not in the reel` : "";
+  $("suggest-count").textContent = items.length ? String(items.length) : "";
   $("add-all-btn").disabled = !items.some((c) => c.origin === "detected");
   $("suggest-list").innerHTML = items.map((c) => {
     const s = srcById(c.source_id);
-    const rv = c.review?.status === "done" ? ` · AI: ${LABEL_TEXT[c.review.label] || c.review.label}` : "";
+    const rv = c.review?.status === "done" ? (LABEL_TEXT[c.review.label] || c.review.label) : "";
+    const why = [c.reasons[0], rv].filter(Boolean).join(" · ");
     return `<li class="reel-item suggest-item ${c.id === sel.clipId ? "sel" : ""}" data-clip="${c.id}">
-      <span class="n" title="${c.rank != null ? "Rank among this recording's suggestions, strongest first" : ""}">${c.rank != null ? "#" + c.rank : ""}</span>
       <img src="${frameUrl(s.id, Math.min(c.anchor ?? c.start + clipLen(c) / 2, s.info.duration - 0.1), 160)}" alt="" loading="lazy">
-      <div class="t"><div title="${esc(c.reasons.join("; "))}">${suggestHtml(c)}${esc(c.reasons[0] || s.name)}${esc(rv)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)} · ${clipLen(c).toFixed(1)}s</div></div>
-      <button class="btn small add" data-add aria-label="Add to reel" data-help="Add this clip to the reel.">+</button>
+      <div class="t" title="${esc(why)}"><div>${suggestHtml(c)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)}</div></div>
+      <button class="btn small add" data-add aria-label="Add to reel">+</button>
     </li>`;
   }).join("");
 }
@@ -547,10 +533,66 @@ function renderSuggestions() {
 function effectList(c) {
   if ((data.settings.style || "none") === "none") return "";
   const effects = c.plan?.effects || [];
-  if (!effects.length)
-    return `<p class="fx-note">No finish on this clip, so it plays straight through.</p>`;
+  const name = { speed: "Slow", freeze: "Hold", zoom: "Zoom", text: "Title" };
+  if (!effects.length) return `<p class="fx-note">Straight</p>`;
   return `<ul class="fx">${effects.map((e) =>
-    `<li><label><input type="checkbox" data-fx="${esc(e.id)}" ${e.on === false ? "" : "checked"}> ${esc(e.reason)}</label></li>`).join("")}</ul>`;
+    `<li><label data-fx="${esc(e.id)}" title="${esc(e.reason)}"><input type="checkbox" ${e.on === true ? "checked" : ""}>${name[e.type] || esc(e.type)}</label></li>`).join("")}</ul>`;
+}
+
+let chatProvider = "";
+function paintWriters() {
+  const ready = Object.fromEntries((data.writers || []).map((w) => [w.id, w]));
+  if (!chatProvider) chatProvider = ready.claude?.ready ? "claude" : ready.openai?.ready ? "openai" : "claude";
+  for (const b of document.querySelectorAll("[data-chat]")) {
+    const w = ready[b.dataset.chat];
+    b.classList.toggle("ready", w?.via === "subscription" || w?.via === "key");
+    b.title = w?.via === "subscription" ? `Signed in with your ${w.login} login` : "";
+    b.setAttribute("aria-pressed", String(b.dataset.chat === chatProvider));
+  }
+}
+
+function pushChat(who, text, isError = false) {
+  const log = $("chat-log");
+  const row = document.createElement("p");
+  row.className = who + (isError ? " err" : "");
+  row.textContent = text;
+  log.appendChild(row);
+  while (log.children.length > 8) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+
+async function sendChat(e) {
+  e.preventDefault();
+  const input = $("chat-input");
+  const message = input.value.trim();
+  if (!message) return;
+  input.value = "";
+  pushChat("you", message);
+  input.disabled = true;
+  $("chat-send").disabled = true;
+  try {
+    const res = await api("POST", "/api/chat", { provider: chatProvider || "claude", message });
+    pushChat("bot", res.say);
+    await refresh(true);
+    const edit = (res.edits || []).find((x) => x.id);
+    if (edit) selectClip(edit.id);
+  } catch (err) {
+    pushChat("bot", err.message, true);
+  } finally {
+    input.disabled = false;
+    $("chat-send").disabled = false;
+    input.focus();
+  }
+}
+
+function paintLook() {
+  const template = $("template-select").value || "plain";
+  const style = $("style-select").value || "none";
+  const layout = $("layout-select").value || "auto";
+  $("details-btn").hidden = template !== "recap";
+  for (const b of document.querySelectorAll("[data-look]")) b.setAttribute("aria-pressed", String(b.dataset.look === template));
+  for (const b of document.querySelectorAll("[data-style]")) b.setAttribute("aria-pressed", String(b.dataset.style === style));
+  for (const b of document.querySelectorAll("[data-layout]")) b.setAttribute("aria-pressed", String(b.dataset.layout === layout));
 }
 
 function editClip(id) {
@@ -577,13 +619,10 @@ function renderExports() {
   } else {
     st.innerHTML = "";
   }
-  const html = data.exports.slice(0, 3).map((e, i) => `
-    <div class="export-card">
-      ${i === 0 ? `<video src="/exports/${encodeURIComponent(e.name)}" controls preload="metadata" playsinline></video>` : ""}
-      <div class="info"><div><strong>${esc(e.name)}</strong><br>${fmtDur(e.duration)} · ${e.width}×${e.height} · ${e.clips} clip${e.clips > 1 ? "s" : ""}</div>
-        <span class="spacer"></span><a class="btn small" href="/exports/${encodeURIComponent(e.name)}" download>Download</a></div>
-      ${i === 0 ? `<div class="path" title="Saved here">${esc(e.path)}</div>` : ""}
-    </div>`).join("");
+  const latest = data.exports[0];
+  const html = latest
+    ? `<a class="btn primary" href="/exports/${encodeURIComponent(latest.name)}" download>Download ${fmtDur(latest.duration)}</a>`
+    : "";
   const box = $("exports");
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
@@ -655,6 +694,7 @@ function playReelAt(index) {
   $("transport-note").textContent = `Reel preview · clip ${index + 1} of ${ids.length}`;
   sel.clipId = c.id; sel.sourceId = c.source_id;
   render();
+  noteForClip(c);
   playRange(c.source_id, c.start, c.end);
 }
 
@@ -717,6 +757,7 @@ function selectClip(id, { play = false } = {}) {
   sel.clipId = id;
   sel.sourceId = c.source_id;
   render();
+  noteForClip(c);
   if (play) playRange(c.source_id, c.start, c.end);
   else seek(c.source_id, c.anchor != null ? Math.max(c.start, c.anchor - 3) : c.start);
 }
@@ -1094,7 +1135,35 @@ function wire() {
   $("writer-provider").onchange = writerChanged;
   $("writer-btn").onclick = writeRecap;
   $("recap-cancel").onclick = () => $("recap-dialog").close();
-  $("recap-dialog").onclose = () => { $("template-select").value = data.settings.template; };
+  $("recap-dialog").onclose = () => { $("template-select").value = data.settings.template || "plain"; paintLook(); };
+  $("chat-form").addEventListener("submit", sendChat);
+  document.querySelector(".who").addEventListener("click", (e) => {
+    const id = e.target.closest("[data-chat]")?.dataset.chat;
+    if (!id) return;
+    chatProvider = id;
+    paintWriters();
+  });
+  document.querySelector(".look").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-look]");
+    if (!b) return;
+    if (b.dataset.look === "recap" && $("template-select").value === "recap") return openRecap();
+    if (b.dataset.look === $("template-select").value) return;
+    $("template-select").value = b.dataset.look;
+    paintLook();
+    $("template-select").dispatchEvent(new Event("change"));
+  });
+  for (const group of document.querySelectorAll(".seg")) {
+    group.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      const select = b.dataset.style != null ? $("style-select") : $("layout-select");
+      const value = b.dataset.style ?? b.dataset.layout;
+      if (!value || value === select.value) return;
+      select.value = value;
+      paintLook();
+      select.dispatchEvent(new Event("change"));
+    });
+  }
   $("recap-form").onsubmit = async e => {
     e.preventDefault();
     const sources = {};
@@ -1154,6 +1223,17 @@ function wire() {
     try { localStorage.setItem("wtg-best-first", e.target.checked ? "1" : "0"); } catch {}
   });
 
+  $("walk-btn").addEventListener("click", startWalk);
+  $("walk-bar").addEventListener("click", (e) => {
+    const act = e.target.closest("[data-walk]")?.dataset.walk;
+    if (!act || !walk) return;
+    if (act === "stop") stopWalk();
+    else if (act === "skip") { walk.index += 1; showWalkStep(); }
+    else if (act === "replay") {
+      const c = clipById(walk.ids[walk.index]);
+      if (c) playRange(c.source_id, c.start, c.end);
+    } else answerWalk(act);
+  });
   $("file-input").addEventListener("change", (e) => { importFiles(e.target.files); e.target.value = ""; });
   $("path-form").addEventListener("submit", (e) => { e.preventDefault(); importPaths($("path-input").value); });
   $("reset-btn").addEventListener("click", async () => {
@@ -1227,6 +1307,12 @@ function wire() {
   });
 
   $("editor").addEventListener("click", (e) => {
+    const fx = e.target.closest("[data-fx]");
+    if (fx && sel.clipId) {
+      const box = fx.matches("input") ? fx : fx.querySelector("input");
+      patchClip(sel.clipId, { effects: [{ id: fx.dataset.fx, on: box.checked }] });
+      return;
+    }
     const btn = e.target.closest("[data-act]");
     const act = btn?.dataset.act;
     if (!act) return;
@@ -1262,12 +1348,6 @@ function wire() {
   const list = $("reel-list");
   let dragId = null;
   list.addEventListener("click", (e) => {
-    const fx = e.target.closest("[data-fx]");
-    if (fx) {
-      const li = fx.closest(".reel-item");
-      patchClip(li.dataset.clip, { effects: [{ id: fx.dataset.fx, on: fx.checked }] });
-      return;
-    }
     const li = e.target.closest(".reel-item");
     if (!li) return;
     const mv = e.target.closest("[data-move]");
@@ -1338,6 +1418,7 @@ function wire() {
     } catch (err) {
       toast(err.message, true);
       e.target.value = data.settings.style || "none";
+      paintLook();
     }
   });
   $("layout-select").addEventListener("change", async e => {

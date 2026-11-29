@@ -10,12 +10,12 @@ from pathlib import Path
 
 import numpy as np
 
-from . import coach, detect, pipeline, review, signals, writer
+from . import chat, coach, detect, pipeline, review, signals, writer
 from . import director
 from .export import ExportClip, export_reel
 from .jobs import Job, JobRunner
 from .media import VIDEO_EXTENSIONS, MediaError, make_preview_proxy, probe
-from .project import Project, ProjectError
+from .project import CALL_LABELS, FEEDBACK_LABELS, FEEDBACK_TEXT, Project, ProjectError
 from .recap import FADE_SECONDS, board_text
 
 
@@ -32,6 +32,7 @@ class App:
         self._live_lock = threading.Lock()  # one OpenCV net, one frame at a time
         self._live: tuple[str, object] | None = None
         self._keys: dict[str, str] = {}  # provider -> API key pasted this session; never written to disk
+        self._chat: dict[str, list[dict]] = {}  # recent chat turns; text only, not saved
 
     # -------------------------------------------------------------- import
 
@@ -283,6 +284,31 @@ class App:
             src_calls = len(src["calls"])
         return {"call": call, "calls": src_calls, "explain": self.explain(source_id, call["t"], label)}
 
+    def record_feedback(self, source_id: str, identify: str, t: float | None = None,
+                        clip_id: str | None = None, note: str = "") -> dict:
+        """Save a walkthrough answer and, when it is a call, record that call too.
+
+        Shot, buildup, foul and assist are kept on the clip and in feedback.md.
+        They are not calls, because re-tune has no bar for them yet.
+        """
+        if identify not in FEEDBACK_LABELS:
+            raise ProjectError(f"Identify must be one of {', '.join(FEEDBACK_LABELS)}")
+        p = self.project
+        suggested: list[str] = []
+        if clip_id is not None:
+            clip = p.clip(clip_id)
+            suggested = list(clip.get("tags") or [])
+            if t is None:
+                t = clip["anchor"] if clip["anchor"] is not None else (clip["start"] + clip["end"]) / 2
+        if identify in CALL_LABELS:
+            self.make_call(source_id, identify, t, clip_id)
+        elif clip_id is not None and p.clip(clip_id)["status"] == "candidate":
+            p.update_clip(clip_id, status="kept")
+        if t is None:
+            raise ProjectError("Feedback needs a time or a clip.")
+        entry = p.add_feedback(source_id, identify, t, clip_id, note, suggested)
+        return {"feedback": entry, "file": "feedback.md", "text": FEEDBACK_TEXT[identify]}
+
     def retune(self, source_id: str) -> Job:
         """Learn this recording's thresholds from its calls, then re-analyse."""
         src = self.project.source(source_id)
@@ -410,10 +436,23 @@ class App:
 
     def writers(self) -> list[dict]:
         """Who can write the reel text, for the recap dialog. Keys themselves never leave the server."""
-        return [{"id": "detection", "label": "tags and detection", "ready": True}] + [
-            {"id": pid, "label": label, "model": model, "env": env[0],
-             "ready": pid in self._keys or writer.has_key(pid)}
-            for pid, (label, model, env, _) in writer.PROVIDERS.items()]
+        rows = [{"id": "detection", "label": "tags and detection", "ready": True, "via": ""}]
+        for pid, (label, model, env, _) in writer.PROVIDERS.items():
+            if pid in self._keys:
+                via = "key"
+            elif writer.subscription_ready(pid):
+                via = "subscription"
+                model = writer.subscription_model(pid)
+            elif writer.has_key(pid):
+                via = "key"
+            else:
+                via = ""
+            rows.append({
+                "id": pid, "label": label, "model": model, "env": env[0],
+                "ready": bool(via), "via": via,
+                "login": {"claude": "Claude", "openai": "ChatGPT"}.get(pid, ""),
+            })
+        return rows
 
     def draft_text(self, provider: str, key: str = "", model: str = "") -> dict:
         """A proposal for the title, captions and end card. Saving it is a separate step."""
@@ -422,6 +461,31 @@ class App:
         with self.project.lock:
             facts = writer.facts(self.project)
         return writer.draft(facts, provider, self._keys.get(provider), model.strip() or None)
+
+    def chat(self, provider: str, message: str) -> dict:
+        """Ask Claude or ChatGPT to edit the reel. The reply is applied and saved."""
+        message = " ".join(str(message or "").split())
+        if not message:
+            raise ProjectError("Say what to change.")
+        if len(message) > 500:
+            raise ProjectError("Keep that to one or two sentences.")
+        if provider not in ("claude", "openai"):
+            raise ProjectError("Pick Claude or ChatGPT.")
+        history = list(self._chat.get(provider, []))
+        with self.project.lock:
+            board = chat.listing(self.project)
+        raw = writer.complete(
+            provider, chat.prompt(board, history, message),
+            key=self._keys.get(provider), system=chat.SYSTEM, schema=None,
+        )
+        parsed = chat.parse_reply(raw)
+        applied, notes = chat.apply_edits(self.project, parsed["edits"])
+        say = parsed["say"]
+        if notes:
+            say = f"{say.rstrip('.')}." + " " + " ".join(notes)
+        history.append({"user": message, "say": say})
+        self._chat[provider] = history[-6:]
+        return {"say": say, "edits": applied, "provider": provider}
 
     # -------------------------------------------------------------- export
 

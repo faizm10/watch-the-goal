@@ -219,7 +219,9 @@ def main() -> int:
             time.sleep(0.5)
             reel = [c["id"] for c in state(page, base)["clips"] if c["status"] == "kept"]
             order_before = [c for c in state(page, base)["order"] if c in reel]
-            page.click(f'.reel-item[data-clip="{order_before[0]}"] [data-move="1"]')
+            row = page.locator(f'.reel-item[data-clip="{order_before[0]}"]')
+            row.hover()
+            row.locator('[data-move="1"]').click()
             time.sleep(0.5)
             order_after = [c for c in state(page, base)["order"] if c in reel]
             check(f"reel: {len(order_before)} clips kept; first moved down one place",
@@ -231,10 +233,10 @@ def main() -> int:
                 page.click("#undo-btn")
                 page.wait_for_function("ids => JSON.stringify(reel().map(c=>c.id)) === JSON.stringify(ids)", arg=order_before)
                 check("undo restored reel order", True)
-            page.select_option("#layout-select", args.layout)
+            page.click(f'[data-layout="{args.layout}"]')
             page.click(f'.block[data-clip="{goal["id"]}"]')
             if args.recap:
-                page.select_option("#template-select", "recap")
+                page.click('[data-look="recap"]')
                 page.fill("#recap-title", "Sunday football")
                 field = page.locator(f'#recap-sources [data-sid="{long_src["id"]}"]')
                 for key, value in [("home", "Blue"), ("away", "Red"), ("score", "1–0")]:
@@ -264,10 +266,10 @@ def main() -> int:
             check(f"export: {job['status']} {job.get('error') or ''}".strip(), job["status"] == "done")
             page.screenshot(path=str(out / "5-exported.png"))
             if job["status"] == "done":
-                video = page.locator("#exports video").first
-                video.evaluate("v => v.play()")
-                page.wait_for_function("() => document.querySelector('#exports video').currentTime > .5")
-                check("export plays in the browser", video.evaluate("v=>v.videoWidth>0 && !v.error"))
+                link = page.locator("#exports a[download]")
+                expect(link).to_be_visible()
+                href = link.get_attribute("href") or ""
+                check("export is ready to download", job["result"]["name"] in href)
                 if args.recap:
                     offset = 2
                     for c in [c for c in st["clips"] if c["status"] == "kept"]:

@@ -45,19 +45,20 @@ score, because it has no calibrated way to produce one.
    Drag a clip's edges, or press **⟵ 5s earlier** to catch the buildup.
    Press `N` to add a clip detection missed.
 4. **Tag** as you watch: `1` goal, `2` save, `3` near miss, `4` chance,
-   `5` tackle, `0` not a highlight. **Re-tune from my calls** adjusts the
+   `5` tackle, `0` not a highlight. **Re-tune** adjusts the
    detector for that recording only and re-ranks suggestions.
 5. **Arrange.** Drag clips in the Reel panel. Aim for 30–60 seconds.
-   **Preview reel** plays the sequence. Each clip has **✎** to trim and **✕**
+   **Play** runs the sequence. Each clip has **✎** to trim and **✕**
    to take it out. **Suggestions** lists moments not in the reel yet: **+**
-   adds one, **Add all** adds them all. **Auto-fill from suggestions** keeps
-   the strongest ones until the reel is about 45, 60 or 90 seconds (or every
-   suggestion). One **Undo** reverts either.
-6. **Match recap** (optional). Opening title, scoreboards, a caption on each
-   clip (`GOAL · 47'`), fades between clips, and an end card. **Write** drafts
-   the words (offline from tags and detection, or optionally Claude, OpenAI
-   or Gemini).
-7. **Export.** Shape auto, 16:9, 9:16 or 1:1. **Export MP4**.
+   adds one, **All** adds them all. **Fill** keeps the strongest ones until
+   the reel is about 45, 60 or 90 seconds (or every suggestion). One **Undo**
+   reverts either.
+6. **Recap.** The **Recap** card at the top of the reel is always on screen.
+   It adds an opening title, scoreboards, a caption on each clip
+   (`GOAL · 47'`), fades between clips, and an end card. **Titles** edits
+   them. **Write** drafts the words (offline from tags and detection, or
+   optionally Claude, OpenAI or Gemini). **Cut** is the footage on its own.
+7. **Export.** Shape auto, 16:9, 9:16 or 1:1, pinned under the reel. **Export**.
 
 ### Keyboard
 
@@ -86,17 +87,37 @@ In the recap dialog, **Write** fills in the title, captions and end card.
 
 - **Tags and detection** (the default) works offline from tags, detector
   notes, the scoreboard and the match minute.
-- **Claude, OpenAI or Gemini** write it instead. Install with
-  `uv sync --extra ai`, then paste a key or set `ANTHROPIC_API_KEY`,
-  `OPENAI_API_KEY` or `GEMINI_API_KEY` before starting the app.
+- **Claude or OpenAI** write it from the login already on this machine.
+  Claude uses a Claude Code sign-in (`claude auth login`). OpenAI uses a
+  Codex sign-in with ChatGPT (`codex login`) and that login's model when the
+  model field is left blank. Paste a key, or set `ANTHROPIC_API_KEY` or
+  `OPENAI_API_KEY`, to use the API instead. The API path needs
+  `uv sync --extra ai`.
+- **Gemini** writes it from a pasted key or `GEMINI_API_KEY` /
+  `GOOGLE_API_KEY`, after `uv sync --extra ai`.
 
 Only text is sent (team names, score, minutes, tags and detector notes),
-never footage or file names. A pasted key stays in memory until quit and is
-never saved. Nothing changes until **Save recap**.
+never footage or file names. A login token and a pasted key stay in memory
+until quit and are never saved in the project. Nothing changes until
+**Save recap**.
 
-Default models in code (`watch_the_goal/writer.py`): Claude `claude-opus-5-5`,
-OpenAI `gpt-5.5`, Gemini `gemini-flash-latest`. Character limits: title 64,
-caption 60, end card 64.
+### Editing with Claude or ChatGPT
+
+Under the preview, pick **Claude** or **ChatGPT** and say what to change:
+trim a clip, move or lengthen the hold, drop a clip, keep a suggestion, or
+switch to Cinema or Hype. A green underline means that login is already on
+this machine. The same sign-in as the captions is used, and a key pasted in
+the recap dialog is used instead.
+
+The model sees the clip list (times, tags, the detector's note, and where
+the hold is). It does not see footage, frames, or file names. The reply is
+applied immediately and saved in the project, so the next export holds the
+same frame. **Undo** steps back one of those changes.
+
+Default API models in code (`watch_the_goal/writer.py`): Claude
+`claude-opus-5-5`, OpenAI `gpt-5.5`, Gemini `gemini-flash-latest`. A ChatGPT
+login uses the model from `~/.codex/config.toml` instead of `gpt-5.5`, which
+that login cannot call. Character limits: title 64, caption 60, end card 64.
 
 ### Optional local extras
 
@@ -143,6 +164,7 @@ watch_the_goal/          the package
   coach.py               explain, re-tune, resemble, from the user's calls
   review.py              optional Ollama vision review
   writer.py              recap text, offline or Claude/OpenAI/Gemini
+  chat.py                Claude or ChatGPT edits the reel from a text list of clips
   recap.py               PNG title, scoreboard, caption, end-card artwork
   export.py              per-clip normalise, optional directed render, recap overlays, concat to MP4
   vision/                person detectors, player evidence, model downloads
@@ -222,6 +244,7 @@ A **source**:
 | `info` | probe: duration, size, fps, rotation, has_audio, browser_safe, … |
 | `goal_areas` | up to 4 boxes, each `{x,y,w,h}` as fractions of the frame |
 | `calls` | user tags: goal, save, near_miss, chance, tackle, other |
+| `feedback` | walkthrough answers: those calls, plus shot, buildup, foul and assist. Also written to `feedback.md` in the workspace. |
 | `tuning` | learned thresholds, or null for defaults |
 | `play` | `{start, end, break: [a,b] \| null}` match window, or null for the whole file |
 | `analysis` | pending / running / done / interrupted / error |
@@ -523,6 +546,7 @@ responses support HTTP Range so `<video>` can seek.
 | `/api/clips/<id>/proposal` | AI suggested trim for one request |
 | `/api/undo` | pop one history snapshot |
 | `/api/recap` | save template, title, end card, scoreboards, captions |
+| `/api/chat` | `{provider, message}` Claude or ChatGPT edits the reel; applied and saved |
 | `/api/reel/draft` | `{provider, key?, model?}` draft text; does not save |
 | `/api/reel/auto` | `{target}` seconds 1–600, or omit for every suggestion |
 | `/api/order` | `{ids}` reel order |
@@ -554,13 +578,19 @@ Three columns:
 - **Footage** — sources, drop target, per-recording analysis, trim match,
   mark goals, tags.
 - **Preview + timeline** — `<video>`, composition canvas (recap framing),
-  live overlay, transport, zoomable timeline with candidate / kept / skipped
-  clips, evidence ticks, and the user's calls. Scrub tip shows a frame.
-- **Reel** — length meter (rendered length when a style is on), auto-fill,
-  ordered clips with each effect and its reason, suggestions list, template,
-  style (None / Cinematic / Hype), shape, export. A styled clip shows its
-  source length and its rendered length. A clip with no finish says it
-  plays straight through. The preview applies the plan on the composition
+  live overlay, transport,
+  zoomable timeline with candidate / kept / skipped clips, evidence ticks,
+  and the user's calls. The measurement note follows the clip you open.
+  Scrub tip shows a frame.
+- **Reel** — a length bar, Fill, and one row per clip: a frame, its tag
+  and its time. Drag to reorder. Move and remove appear when the pointer
+  is   on a row. Cut and Recap stay at the top. Style, shape, the Claude and
+  ChatGPT chat, export and one Download button stay pinned at the bottom.
+  Suggestions and the walkthrough (saved as `feedback.md`)
+  sit under the list. Slow, Hold, Zoom and Title are on the open clip,
+  not on every row. Trimming a clip moves the freeze onto the finish
+  inside the new in and out, and that point is saved on the clip so the
+  exported video holds the same frame. The preview applies the plan on the composition
   canvas: zoom crop, playback rate, a hold on the freeze, and the same
   kinetic title plate the export uses.
 
@@ -671,11 +701,24 @@ optional YOLOX / RF-DETR and Ollama review.
 - Suggestions list under the reel, strongest first, with add-one and add-all.
 - Suggested clips shortened to 5–15 s. Untrimmed suggestions in old projects
   are shortened on open. Clips the user trimmed stay as they are.
+- Walk through plays each suggestion and asks what it actually is. Goals,
+  saves, chances, tackles and "not a highlight" become calls. Shot, buildup,
+  foul and assist are saved in the workspace `feedback.md` for a later pass.
+- Claude and OpenAI captions use the Claude Code and ChatGPT logins already
+  on the machine. A pasted key or an environment variable still selects the
+  API. Gemini stays key-only. Only the reel text is sent.
+- A chat on the reel asks Claude or ChatGPT to trim, move the hold,
+  keep or drop clips, set the style, write a caption, set the scoreboard,
+  opening title and end card, and aim the zoom at
+  the left goal, the right goal, or the other end. A caption or score turns Recap on. The same logins are used.
+  Only the clip list is sent. Edits are applied and saved, so the export holds that frame.
 - Each suggestion is tagged from its evidence: shot, chance, buildup, and
   goal only when AI review sees a celebration. A foul or an assist is not
   guessed.
+- The measurement note follows the clip on screen. Its title and the crowd,
+  goal and rank lines are for that clip.
 - Cinematic and Hype edit plans: slow motion, freeze, short zoom and a tag
-  title, each with a reason. Style None keeps the previous export path.
+  title, each with a reason. They start unchecked. Style None keeps the previous export path.
   Tagging updates the title immediately. The reel shows source length and
   rendered length. See `docs/DIRECTOR.md`.
 
@@ -687,9 +730,10 @@ optional YOLOX / RF-DETR and Ollama review.
 2. Nothing claims a confidence the system cannot back up. `strength` is
    internal ranking only.
 3. Footage stays local. The only network on the default path is the browser
-   talking to 127.0.0.1. Caption AI sends text the user asked to send, with
-   their own key. Detector weights download only when asked. AI review only
-   talks to loopback.
+   talking to 127.0.0.1. Caption AI and the editor chat send text the user
+   asked to send, using their Claude or ChatGPT login, or their own key.
+   The chat sends the clip list, never footage or file names. Detector weights download
+   only when asked. AI review only talks to loopback.
 4. User trims, keeps, and skips beat the detector and the reviewer.
 5. Optional detectors and reviewers fail open: the baseline result remains,
    and the UI says what failed.

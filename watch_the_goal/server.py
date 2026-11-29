@@ -262,6 +262,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"job": self.app.analyze(m.group(1)).to_dict()})
             if m := re.fullmatch(r"/api/sources/(\w+)/review", path):
                 return self.send_json({"job": self.app.review(m.group(1)).to_dict()})
+            if m := re.fullmatch(r"/api/sources/(\w+)/feedback", path):
+                t = body.get("t")
+                return self.send_json(self.app.record_feedback(
+                    m.group(1), str(body.get("identify") or ""),
+                    None if t is None else float(t), body.get("clip_id"), str(body.get("note") or "")))
             if m := re.fullmatch(r"/api/sources/(\w+)/calls", path):
                 t = body.get("t")
                 return self.send_json(self.app.make_call(m.group(1), body.get("label"),
@@ -300,6 +305,8 @@ class Handler(BaseHTTPRequestHandler):
                     p.settings.update(template=template, title=title, end_card=end)
                     p.save()
                 return self.send_json({"ok": True})
+            if path == "/api/chat":
+                return self.send_json(self.app.chat(str(body.get("provider") or ""), str(body.get("message") or "")))
             if path == "/api/reel/draft":
                 return self.send_json(self.app.draft_text(str(body.get("provider", "detection")),
                                                           str(body.get("key") or ""), str(body.get("model") or "")))

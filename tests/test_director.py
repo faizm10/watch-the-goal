@@ -53,7 +53,10 @@ def test_anchor_builds_slow_freeze_zoom_and_tagged_text():
     assert fx["zoom"]["target"]["x"] < 0.2  # the left goal, not the centre
     assert fx["text"]["text"] == "GOAL · 1'"
     assert len(fx["text"]["text"]) <= 60
-    # 12 s source, 2 s at 0.5× adds 2 s, freeze adds 0.5 s.
+    assert all(e["on"] is False for e in plan["effects"])
+    # 12 s source, 2 s at 0.5× adds 2 s, freeze adds 0.5 s, once the effects are on.
+    for effect in plan["effects"]:
+        effect["on"] = True
     assert director.output_duration({**clip(), "plan": plan}) == pytest.approx(14.5)
     assert director.timeline(12, plan["effects"])[-1].out_to == pytest.approx(14.5)
 
@@ -111,7 +114,10 @@ def test_crop_window_stays_inside_the_frame():
 
 def test_style_none_is_not_a_plan_and_does_not_stretch_the_meter():
     assert director.build_plan(clip(), source(), "none") is None
-    stretched = {**clip(), "plan": director.build_plan(clip(), source(), "hype")}
+    plan = director.build_plan(clip(), source(), "hype")
+    for effect in plan["effects"]:
+        effect["on"] = True
+    stretched = {**clip(), "plan": plan}
     assert director.played_length(stretched, "none") == pytest.approx(12)
     assert director.played_length(stretched, "hype") == pytest.approx(14.5)
 
@@ -138,7 +144,7 @@ def test_old_project_loads_and_effect_edits_do_not_mark_the_clip(tmp_path, media
     zoom = next(e for e in added["plan"]["effects"] if e["type"] == "zoom")
     assert zoom["on"] is False and zoom["edited"] is True
     project.undo()
-    assert next(e for e in added["plan"]["effects"] if e["type"] == "zoom")["on"] is True
+    assert next(e for e in added["plan"]["effects"] if e["type"] == "zoom")["on"] is False
     # A user edit keeps the suggestion when analysis runs again.
     project.update_clip(added["id"], effects=[{"id": "fx_freeze", "on": False}])
     before = copy.deepcopy(added)
@@ -146,6 +152,26 @@ def test_old_project_loads_and_effect_edits_do_not_mark_the_clip(tmp_path, media
     assert added["id"] in project.clips
     assert project.clips[added["id"]]["plan"]["edited_effects"] == before["plan"]["edited_effects"]
     assert info["path"]  # the fixture file is only read
+
+
+def test_trimming_moves_the_hold_and_keeps_it_inside_the_clip(tmp_path, media):
+    project = Project(tmp_path / "ws")
+    src = project.add_source(probe(media["timecode"]), "timecode.mp4")
+    src["kind"] = "long"
+    src["info"]["duration"] = 3600
+    added = project._make_clip(src, 10, 22, "kept", "detected", ["motion near the marked left goal"], 18)
+    project._insert_clip(added)
+    project.set_style("hype")
+    assert next(e for e in added["plan"]["effects"] if e["type"] == "freeze")["at"] == pytest.approx(8)
+    project.update_clip(added["id"], start=14, end=22)
+    freeze = next(e for e in added["plan"]["effects"] if e["type"] == "freeze")
+    assert freeze["at"] == pytest.approx(4)  # still the frame at 18s, now 4s into the clip
+    assert 0 <= freeze["at"] <= added["end"] - added["start"]
+    reloaded = Project(tmp_path / "ws").clip(added["id"])
+    assert next(e for e in reloaded["plan"]["effects"] if e["type"] == "freeze")["at"] == pytest.approx(4)
+    project.undo()
+    freeze = next(e for e in added["plan"]["effects"] if e["type"] == "freeze")
+    assert added["start"] == 10 and freeze["at"] == pytest.approx(8)
 
 
 def test_tagging_writes_the_title_and_keeps_an_edited_effect(tmp_path, media):

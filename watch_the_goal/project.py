@@ -34,6 +34,13 @@ MIN_CLIP_SECONDS = 1.0
 TARGET_MIN, TARGET_MAX = 30.0, 60.0
 STATUSES = ("candidate", "kept", "skipped")
 CALL_LABELS = ("goal", "save", "near_miss", "chance", "tackle", "other")  # see coach.py
+# A walkthrough identification. The call labels also become calls, so re-tune
+# can learn from them. Shot, buildup, foul and assist are notes for a later pass.
+FEEDBACK_LABELS = ("goal", "save", "shot", "chance", "buildup", "foul", "assist", "tackle", "other")
+FEEDBACK_TEXT = {
+    "goal": "goal", "save": "save", "shot": "shot", "chance": "chance", "buildup": "buildup",
+    "foul": "foul", "assist": "assist", "tackle": "tackle", "other": "not a highlight",
+}
 MIN_PLAY_SECONDS = 60.0  # a trimmed match shorter than this is a mistake, not a match
 AUTO_OVERSHOOT = 1.25  # an auto-filled reel may run this far past its target rather than stop short
 SAME_CALL_SECONDS = 3.0  # a second call this close to one with no clip replaces it
@@ -41,6 +48,11 @@ SAME_CALL_SECONDS = 3.0  # a second call this close to one with no clip replaces
 
 def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8]}"
+
+
+def _clock(t: float) -> str:
+    t = max(0, int(round(float(t))))
+    return f"{t // 60}:{t % 60:02d}"
 
 
 class ProjectError(Exception):
@@ -84,6 +96,7 @@ class Project:
         # Work that was interrupted by a restart is no longer running.
         for s in self.sources:
             s.setdefault("calls", [])  # projects from before calls existed
+            s.setdefault("feedback", [])  # projects from before the walkthrough existed
             s.setdefault("tuning", None)
             s.setdefault("play", None)  # projects from before match trimming existed
             if s.get("analysis", {}).get("status") == "running":
@@ -94,6 +107,11 @@ class Project:
             if (c["origin"] == "detected" and not c["edited"] and c.get("anchor") is not None
                     and c["end"] - c["start"] > MAX_CLIP and c["source_id"] in durations):
                 c["start"], c["end"] = fit_window(c["start"], c["end"], c["anchor"], durations[c["source_id"]])
+            plan = c.get("plan")
+            if isinstance(plan, dict):
+                for effect in plan.get("effects") or []:
+                    if not effect.get("edited"):
+                        effect["on"] = False
             if c.get("origin") == "detected" and "tags" not in c:
                 review = c.get("review") or {}
                 label = review.get("label") if review.get("status") == "done" else None
@@ -303,6 +321,8 @@ class Project:
                 plan_before = copy.deepcopy(clip.get("plan"))
                 self._apply_effects(clip, fields["effects"])
             after = (clip["start"], clip["end"])
+            if before != after:
+                director.follow_trim(clip, src, self.settings.get("style") or "none", before[0])
             original.update(clip)
             if plan_before is not None and plan_before != clip.get("plan"):
                 self.history.append(("plan", clip_id, plan_before, copy.deepcopy(clip.get("plan"))))
@@ -323,8 +343,17 @@ class Project:
         allowed = {"on", "from", "to", "rate", "at", "hold", "in_dur", "out_dur", "dur",
                    "scale", "text", "anim", "target", "ease"}
         for upd in updates:
-            if not isinstance(upd, dict) or upd.get("id") not in by_id:
+            if not isinstance(upd, dict):
                 raise ProjectError("Unknown effect.")
+            if upd.get("id") not in by_id:
+                kind = str(upd.get("type") or "")
+                if not kind and isinstance(upd.get("id"), str) and upd["id"].startswith("fx_"):
+                    kind = upd["id"][3:]
+                if kind not in ("speed", "freeze", "zoom", "text"):
+                    raise ProjectError("Unknown effect.")
+                effect = self._new_effect(kind)
+                plan["effects"].append(effect)
+                by_id[effect["id"]] = effect
             effect = by_id[upd["id"]]
             for key, value in upd.items():
                 if key not in allowed:
@@ -334,6 +363,21 @@ class Project:
             effect["edited"] = True
         plan["edited_effects"] = [e["id"] for e in plan["effects"] if e.get("edited")]
         clip["plan"] = plan
+
+    @staticmethod
+    def _new_effect(kind: str) -> dict:
+        """A blank effect the chat can fill in. The snapshot still has the old plan."""
+        blank = {"id": f"fx_{kind}", "type": kind, "on": False, "edited": False, "reason": "set from the chat"}
+        if kind == "freeze":
+            blank.update(at=0.0, hold=0.8)
+        elif kind == "speed":
+            blank.update(**{"from": 0.0, "to": 0.2, "rate": 0.5})
+        elif kind == "zoom":
+            blank.update(at=0.0, in_dur=0.3, hold=0.8, out_dur=0.3, scale=1.35,
+                         target={"x": 0.5, "y": 0.5}, ease="smooth")
+        else:
+            blank.update(at=0.0, dur=1.5, text="", anim="fade")
+        return blank
 
     @staticmethod
     def _check_effect_value(key: str, value) -> None:
@@ -419,7 +463,9 @@ class Project:
                     clip = self.clips.get(cid)
                     if not clip or (clip["start"], clip["end"]) != after:
                         continue
+                    old_start = clip["start"]
                     clip["start"], clip["end"] = before
+                    director.follow_trim(clip, self.source(clip["source_id"]), self.settings.get("style") or "none", old_start)
                 elif kind == "plan":
                     clip = self.clips.get(cid)
                     if not clip or clip.get("plan") != after:
@@ -428,6 +474,11 @@ class Project:
                         clip.pop("plan", None)
                     else:
                         clip["plan"] = before
+                elif kind == "caption":
+                    clip = self.clips.get(cid)
+                    if not clip or (clip.get("caption") or "") != after:
+                        continue
+                    clip["caption"] = before
                 elif kind == "status":
                     # Only clips still as the edit left them; the user may have changed some since.
                     still = [c for c in before if c in self.clips and self.clips[c]["status"] == after[c]]
@@ -443,6 +494,21 @@ class Project:
                 self.save()
                 return {"kind": kind, "clip_id": cid}
             raise ProjectError("No edit to undo.")
+
+    def set_caption(self, clip_id: str, text: str) -> str:
+        """The recap lower third for one clip. The words are the user's."""
+        text = " ".join(str(text or "").split())
+        if len(text) > 60:
+            raise ProjectError("A caption must be 60 characters or fewer.")
+        with self.lock:
+            clip = self.clip(clip_id)
+            before = clip.get("caption") or ""
+            if before == text:
+                return text
+            clip["caption"] = text
+            self.history.append(("caption", clip_id, before, text))
+            self.save()
+            return text
 
     def delete_clip(self, clip_id: str) -> None:
         with self.lock:
@@ -490,6 +556,69 @@ class Project:
             src["calls"] = [c for c in calls if c["id"] != call_id]
             self.refresh_plans(source_id)
             self.save()
+
+    def add_feedback(self, source_id: str, identify: str, t: float, clip_id: str | None = None,
+                     note: str = "", suggested: list[str] | None = None) -> dict:
+        """Remember what the walkthrough was told this moment actually is.
+
+        One answer per clip; a second answer replaces the first. The workspace
+        file ``feedback.md`` is rewritten so a later tuning pass can read it.
+        """
+        if identify not in FEEDBACK_LABELS:
+            raise ProjectError(f"Identify must be one of {', '.join(FEEDBACK_LABELS)}")
+        note = " ".join(str(note or "").split())
+        if len(note) > 200:
+            raise ProjectError("Keep the note to 200 characters.")
+        t = float(t)
+        with self.lock:
+            src = self.source(source_id)
+            if not math.isfinite(t) or not 0 <= t <= src["info"]["duration"]:
+                raise ProjectError("That time isn't in this recording.")
+            if clip_id is not None and self.clip(clip_id)["source_id"] != source_id:
+                raise ProjectError("That clip belongs to another recording.")
+            items = src.setdefault("feedback", [])
+            if clip_id:
+                items[:] = [f for f in items if f.get("clip_id") != clip_id]
+            entry = {
+                "id": new_id("fb"), "t": round(t, 2), "identify": identify, "clip_id": clip_id,
+                "suggested": [str(s) for s in (suggested or [])][:4], "note": note, "at": time.time(),
+            }
+            items.append(entry)
+            items.sort(key=lambda f: f["t"])
+            self.save()
+            self.write_feedback_file()
+            return entry
+
+    def write_feedback_file(self) -> Path:
+        """A plain log of walkthrough answers, for the next local tuning pass."""
+        lines = [
+            "# Walkthrough feedback",
+            "",
+            "What you said each suggestion actually was. Goals, saves, chances,",
+            "tackles and \"not a highlight\" are also calls, so Re-tune can use them.",
+            "Shot, buildup, foul and assist stay here for a later pass.",
+            "",
+        ]
+        for src in self.sources:
+            items = src.get("feedback") or []
+            if not items:
+                continue
+            lines.append(f"## {src['name']}")
+            lines.append("")
+            for i, item in enumerate(items, 1):
+                clip = self.clips.get(item.get("clip_id") or "")
+                window = ""
+                if clip:
+                    window = f" (clip {_clock(clip['start'])}–{_clock(clip['end'])})"
+                suggested = ", ".join(item.get("suggested") or []) or "no tag"
+                said = FEEDBACK_TEXT.get(item["identify"], item["identify"])
+                lines.append(f"- {i}. {_clock(item['t'])}{window}: suggested as {suggested}. You said **{said}**.")
+                if item.get("note"):
+                    lines.append(f"  {item['note']}")
+            lines.append("")
+        path = self.workspace / "feedback.md"
+        path.write_text("\n".join(lines).rstrip() + "\n")
+        return path
 
     def reorder(self, ids: list[str]) -> None:
         """Set the order of the given clips; clips not listed keep their relative place after them."""

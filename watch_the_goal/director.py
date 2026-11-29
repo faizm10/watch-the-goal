@@ -266,7 +266,7 @@ def source_at(segs: list[Segment], out_t: float) -> float:
 
 
 def _effect(kind: str, reason: str, **params) -> dict:
-    return {"id": f"fx_{kind}", "type": kind, "reason": reason, "edited": False, "on": True, **params}
+    return {"id": f"fx_{kind}", "type": kind, "reason": reason, "edited": False, "on": False, **params}
 
 
 def _finish(clip: dict) -> float | None:
@@ -381,6 +381,32 @@ def _generate(clip: dict, source: dict, preset: dict) -> list[dict]:
             at=at, dur=preset["text_dur"], text=text, anim=preset["text_anim"],
         ))
     return effects
+
+
+def follow_trim(clip: dict, source: dict, style: str, old_start: float) -> None:
+    """Move the hold onto the finish inside the new trim, and remember it on the clip.
+
+    Effects the user has not edited are built again, so the freeze stays on the
+    same frame of the source. An effect they edited keeps its own timing, shifted
+    so it still lands on that same frame, and is clamped inside the new clip.
+    """
+    new_start = float(clip["start"])
+    duration = max(0.0, float(clip["end"]) - new_start)
+    if style in STYLES:
+        clip["plan"] = build_plan(clip, source, style)
+    plan = clip.get("plan")
+    if not isinstance(plan, dict):
+        return
+    shift = float(old_start) - new_start
+    for effect in plan.get("effects") or []:
+        if not effect.get("edited"):
+            continue
+        for key in ("at", "from", "to"):
+            if isinstance(effect.get(key), (int, float)):
+                effect[key] = round(min(duration, max(0.0, float(effect[key]) + shift)), 3)
+        if isinstance(effect.get("from"), (int, float)) and isinstance(effect.get("to"), (int, float)):
+            if effect["to"] < effect["from"]:
+                effect["from"], effect["to"] = effect["to"], effect["from"]
 
 
 def build_plan(clip: dict, source: dict, style: str, existing: dict | None = None) -> dict | None:

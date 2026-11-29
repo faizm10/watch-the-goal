@@ -180,6 +180,13 @@ recording, so it is off by default.
 
 ## 6. Your calls
 
+**Walk through** (in Suggestions) plays each suggestion and asks what it
+actually is: goal, shot, save, chance, buildup, foul, assist, tackle, or
+not a highlight. Goals, saves, chances, tackles and "not a highlight" are
+stored as calls, so Re-tune can move this recording's bars. Shot, buildup,
+foul and assist are written to `feedback.md` in the workspace, one line per
+answer, for a later tuning pass to read.
+
 A call is you saying what really happened at a moment: goal, save, near
 miss, chance created, tackle, or not a highlight. Everything but the last
 counts as a highlight, so a tackle that detection missed can lower a bar

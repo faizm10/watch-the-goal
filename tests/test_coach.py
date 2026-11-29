@@ -249,3 +249,26 @@ def test_tagging_a_tackle_or_chance_at_the_playhead_keeps_a_clip(server, media):
     assert clip["start"] == 100 - app.project.settings["pre_roll"]  # a chance keeps the usual buildup
     assert {c["label"] for c in app.project.source(sid)["calls"]} == {"tackle", "chance"}
     assert coach.KIND["save"] == coach.KIND["near_miss"] == "shot"
+
+
+def test_walkthrough_saves_a_call_and_a_note_for_later(tmp_path, media):
+    from watch_the_goal.detect import Moment
+    from watch_the_goal.media import probe
+
+    app = App(tmp_path / "ws")
+    src = app.project.add_source(probe(media["long"]), "long.mp4")
+    app.project.apply_detection(src["id"], [Moment(70, 60, 74, ["crowd noise"], ["audio"], 2, rank=1)])
+    clip = next(iter(app.project.clips.values()))
+    goal = app.record_feedback(src["id"], "goal", clip_id=clip["id"])
+    foul = app.record_feedback(src["id"], "foul", 90, note="shirt pull in the box")
+    assert goal["feedback"]["identify"] == "goal"
+    assert app.project.clip(clip["id"])["status"] == "kept"
+    assert app.project.source(src["id"])["calls"][0]["label"] == "goal"
+    assert foul["feedback"]["identify"] == "foul"
+    assert all(c["label"] != "foul" for c in app.project.source(src["id"])["calls"])
+    text = (tmp_path / "ws" / "feedback.md").read_text()
+    assert "You said **goal**" in text and "You said **foul**" in text
+    assert "shirt pull in the box" in text
+    again = app.record_feedback(src["id"], "shot", clip_id=clip["id"])
+    assert [f["identify"] for f in app.project.source(src["id"])["feedback"] if f.get("clip_id") == clip["id"]] == ["shot"]
+    assert again["file"] == "feedback.md"
