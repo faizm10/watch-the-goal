@@ -536,7 +536,7 @@ function effectList(c) {
   const name = { speed: "Slow", freeze: "Hold", zoom: "Zoom", text: "Title" };
   if (!effects.length) return `<p class="fx-note">Straight</p>`;
   return `<ul class="fx">${effects.map((e) =>
-    `<li><label data-fx="${esc(e.id)}" title="${esc(e.reason)}"><input type="checkbox" ${e.on === false ? "" : "checked"}>${name[e.type] || esc(e.type)}</label></li>`).join("")}</ul>`;
+    `<li><label data-fx="${esc(e.id)}" title="${esc(e.reason)}"><input type="checkbox" ${e.on === true ? "checked" : ""}>${name[e.type] || esc(e.type)}</label></li>`).join("")}</ul>`;
 }
 
 let chatProvider = "";
@@ -694,6 +694,7 @@ function playReelAt(index) {
   $("transport-note").textContent = `Reel preview · clip ${index + 1} of ${ids.length}`;
   sel.clipId = c.id; sel.sourceId = c.source_id;
   render();
+  noteForClip(c);
   playRange(c.source_id, c.start, c.end);
 }
 
@@ -756,6 +757,7 @@ function selectClip(id, { play = false } = {}) {
   sel.clipId = id;
   sel.sourceId = c.source_id;
   render();
+  noteForClip(c);
   if (play) playRange(c.source_id, c.start, c.end);
   else seek(c.source_id, c.anchor != null ? Math.max(c.start, c.anchor - 3) : c.start);
 }
