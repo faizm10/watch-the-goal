@@ -266,7 +266,7 @@ def source_at(segs: list[Segment], out_t: float) -> float:
 
 
 def _effect(kind: str, reason: str, **params) -> dict:
-    return {"id": f"fx_{kind}", "type": kind, "reason": reason, "edited": False, "on": True, **params}
+    return {"id": f"fx_{kind}", "type": kind, "reason": reason, "edited": False, "on": False, **params}
 
 
 def _finish(clip: dict) -> float | None:
