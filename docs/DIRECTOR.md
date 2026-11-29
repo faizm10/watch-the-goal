@@ -32,7 +32,8 @@ portrait crop that followed the action was tried and dropped; see
 
 ## Your edits
 
-Turning an effect off, or changing it, sets `edited` on that effect. The
+Slow, hold, zoom and the title start unchecked. Check the ones you want.
+Turning an effect on or off, or changing it, sets `edited` on that effect. The
 next rebuild copies those effects back and only regenerates the rest.
 That does not mark the clip as trimmed. A clip with an edited effect is
 kept when the recording is analysed again.
