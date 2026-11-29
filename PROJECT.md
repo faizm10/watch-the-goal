@@ -222,6 +222,7 @@ A **source**:
 | `info` | probe: duration, size, fps, rotation, has_audio, browser_safe, … |
 | `goal_areas` | up to 4 boxes, each `{x,y,w,h}` as fractions of the frame |
 | `calls` | user tags: goal, save, near_miss, chance, tackle, other |
+| `feedback` | walkthrough answers: those calls, plus shot, buildup, foul and assist. Also written to `feedback.md` in the workspace. |
 | `tuning` | learned thresholds, or null for defaults |
 | `play` | `{start, end, break: [a,b] \| null}` match window, or null for the whole file |
 | `analysis` | pending / running / done / interrupted / error |
@@ -557,7 +558,8 @@ Three columns:
   live overlay, transport, zoomable timeline with candidate / kept / skipped
   clips, evidence ticks, and the user's calls. Scrub tip shows a frame.
 - **Reel** — length meter (rendered length when a style is on), auto-fill,
-  ordered clips with each effect and its reason, suggestions list, template,
+  ordered clips with each effect and its reason, suggestions list, a walkthrough
+  that asks what each suggestion is and writes `feedback.md`, template,
   style (None / Cinematic / Hype), shape, export. A styled clip shows its
   source length and its rendered length. A clip with no finish says it
   plays straight through. The preview applies the plan on the composition
@@ -671,6 +673,9 @@ optional YOLOX / RF-DETR and Ollama review.
 - Suggestions list under the reel, strongest first, with add-one and add-all.
 - Suggested clips shortened to 5–15 s. Untrimmed suggestions in old projects
   are shortened on open. Clips the user trimmed stay as they are.
+- Walk through plays each suggestion and asks what it actually is. Goals,
+  saves, chances, tackles and "not a highlight" become calls. Shot, buildup,
+  foul and assist are saved in the workspace `feedback.md` for a later pass.
 - Each suggestion is tagged from its evidence: shot, chance, buildup, and
   goal only when AI review sees a celebration. A foul or an assist is not
   guessed.

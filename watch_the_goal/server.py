@@ -262,6 +262,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"job": self.app.analyze(m.group(1)).to_dict()})
             if m := re.fullmatch(r"/api/sources/(\w+)/review", path):
                 return self.send_json({"job": self.app.review(m.group(1)).to_dict()})
+            if m := re.fullmatch(r"/api/sources/(\w+)/feedback", path):
+                t = body.get("t")
+                return self.send_json(self.app.record_feedback(
+                    m.group(1), str(body.get("identify") or ""),
+                    None if t is None else float(t), body.get("clip_id"), str(body.get("note") or "")))
             if m := re.fullmatch(r"/api/sources/(\w+)/calls", path):
                 t = body.get("t")
                 return self.send_json(self.app.make_call(m.group(1), body.get("label"),

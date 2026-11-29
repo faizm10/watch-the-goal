@@ -359,6 +359,9 @@ body.dragging .drop-hint { border-color: var(--accent); background: rgba(63, 209
   padding: 10px 12px; font-size: 12.5px; display: grid; gap: 6px;
 }
 .coach-note h4 { margin: 0; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+.walk-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.walk-bar .ask { font-size: 13px; font-weight: 600; }
+.walk-bar .row { flex-basis: 100%; }
 .coach-note ul { margin: 0; padding-left: 18px; color: #cdd6d1; display: grid; gap: 2px; }
 .source .coach { border-top: 1px solid var(--line); padding-top: 6px; display: grid; gap: 4px; font-size: 12px; }
 .source .coach ul { margin: 0; padding-left: 16px; color: #cdd6d1; display: grid; gap: 2px; }

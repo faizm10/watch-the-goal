@@ -66,6 +66,7 @@
         </div>
       </section>
       <div id="coach-note" class="coach-note" hidden aria-live="polite"></div>
+      <div id="walk-bar" class="coach-note walk-bar" hidden aria-live="polite"></div>
       <div id="trim-bar" class="coach-note trim-bar" hidden></div>
       <div id="editor" class="editor" hidden></div>
       <div class="timeline-wrap">
@@ -107,6 +108,7 @@
         <div class="row suggest-head">
           <h3>Suggestions <span id="suggest-count" class="muted"></span></h3>
           <span class="spacer"></span>
+          <button id="walk-btn" class="btn small" data-help="Play each suggestion and say what it actually is. Answers are saved in the workspace as feedback.md.">Walk through</button>
           <button id="add-all-btn" class="btn small" data-help="Add every suggestion to the reel. One Undo puts them back.">Add all</button>
         </div>
         <ol id="suggest-list" class="reel-list"></ol>

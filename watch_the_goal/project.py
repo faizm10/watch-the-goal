@@ -34,6 +34,13 @@ MIN_CLIP_SECONDS = 1.0
 TARGET_MIN, TARGET_MAX = 30.0, 60.0
 STATUSES = ("candidate", "kept", "skipped")
 CALL_LABELS = ("goal", "save", "near_miss", "chance", "tackle", "other")  # see coach.py
+# A walkthrough identification. The call labels also become calls, so re-tune
+# can learn from them. Shot, buildup, foul and assist are notes for a later pass.
+FEEDBACK_LABELS = ("goal", "save", "shot", "chance", "buildup", "foul", "assist", "tackle", "other")
+FEEDBACK_TEXT = {
+    "goal": "goal", "save": "save", "shot": "shot", "chance": "chance", "buildup": "buildup",
+    "foul": "foul", "assist": "assist", "tackle": "tackle", "other": "not a highlight",
+}
 MIN_PLAY_SECONDS = 60.0  # a trimmed match shorter than this is a mistake, not a match
 AUTO_OVERSHOOT = 1.25  # an auto-filled reel may run this far past its target rather than stop short
 SAME_CALL_SECONDS = 3.0  # a second call this close to one with no clip replaces it
@@ -41,6 +48,11 @@ SAME_CALL_SECONDS = 3.0  # a second call this close to one with no clip replaces
 
 def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8]}"
+
+
+def _clock(t: float) -> str:
+    t = max(0, int(round(float(t))))
+    return f"{t // 60}:{t % 60:02d}"
 
 
 class ProjectError(Exception):
@@ -84,6 +96,7 @@ class Project:
         # Work that was interrupted by a restart is no longer running.
         for s in self.sources:
             s.setdefault("calls", [])  # projects from before calls existed
+            s.setdefault("feedback", [])  # projects from before the walkthrough existed
             s.setdefault("tuning", None)
             s.setdefault("play", None)  # projects from before match trimming existed
             if s.get("analysis", {}).get("status") == "running":
@@ -490,6 +503,69 @@ class Project:
             src["calls"] = [c for c in calls if c["id"] != call_id]
             self.refresh_plans(source_id)
             self.save()
+
+    def add_feedback(self, source_id: str, identify: str, t: float, clip_id: str | None = None,
+                     note: str = "", suggested: list[str] | None = None) -> dict:
+        """Remember what the walkthrough was told this moment actually is.
+
+        One answer per clip; a second answer replaces the first. The workspace
+        file ``feedback.md`` is rewritten so a later tuning pass can read it.
+        """
+        if identify not in FEEDBACK_LABELS:
+            raise ProjectError(f"Identify must be one of {', '.join(FEEDBACK_LABELS)}")
+        note = " ".join(str(note or "").split())
+        if len(note) > 200:
+            raise ProjectError("Keep the note to 200 characters.")
+        t = float(t)
+        with self.lock:
+            src = self.source(source_id)
+            if not math.isfinite(t) or not 0 <= t <= src["info"]["duration"]:
+                raise ProjectError("That time isn't in this recording.")
+            if clip_id is not None and self.clip(clip_id)["source_id"] != source_id:
+                raise ProjectError("That clip belongs to another recording.")
+            items = src.setdefault("feedback", [])
+            if clip_id:
+                items[:] = [f for f in items if f.get("clip_id") != clip_id]
+            entry = {
+                "id": new_id("fb"), "t": round(t, 2), "identify": identify, "clip_id": clip_id,
+                "suggested": [str(s) for s in (suggested or [])][:4], "note": note, "at": time.time(),
+            }
+            items.append(entry)
+            items.sort(key=lambda f: f["t"])
+            self.save()
+            self.write_feedback_file()
+            return entry
+
+    def write_feedback_file(self) -> Path:
+        """A plain log of walkthrough answers, for the next local tuning pass."""
+        lines = [
+            "# Walkthrough feedback",
+            "",
+            "What you said each suggestion actually was. Goals, saves, chances,",
+            "tackles and \"not a highlight\" are also calls, so Re-tune can use them.",
+            "Shot, buildup, foul and assist stay here for a later pass.",
+            "",
+        ]
+        for src in self.sources:
+            items = src.get("feedback") or []
+            if not items:
+                continue
+            lines.append(f"## {src['name']}")
+            lines.append("")
+            for i, item in enumerate(items, 1):
+                clip = self.clips.get(item.get("clip_id") or "")
+                window = ""
+                if clip:
+                    window = f" (clip {_clock(clip['start'])}–{_clock(clip['end'])})"
+                suggested = ", ".join(item.get("suggested") or []) or "no tag"
+                said = FEEDBACK_TEXT.get(item["identify"], item["identify"])
+                lines.append(f"- {i}. {_clock(item['t'])}{window}: suggested as {suggested}. You said **{said}**.")
+                if item.get("note"):
+                    lines.append(f"  {item['note']}")
+            lines.append("")
+        path = self.workspace / "feedback.md"
+        path.write_text("\n".join(lines).rstrip() + "\n")
+        return path
 
     def reorder(self, ids: list[str]) -> None:
         """Set the order of the given clips; clips not listed keep their relative place after them."""

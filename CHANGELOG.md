@@ -22,6 +22,12 @@ All notable changes to Watch the Goal are listed here. The format follows
   all. Auto-fill stops at the length you pick, so the rest are no longer
   hidden.
 
+### Added
+- Walk through plays each suggestion and asks what it is. The answers are
+  saved in the workspace as `feedback.md`. Goals, saves, chances, tackles
+  and "not a highlight" also become calls. Shot, buildup, foul and assist
+  stay in that file for a later tuning pass.
+
 ### Changed
 - A suggestion is tagged from the evidence that found it: shot, chance,
   buildup, and goal only when AI review sees a celebration. The reasons stay

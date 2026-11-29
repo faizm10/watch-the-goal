@@ -12,6 +12,11 @@ const CALL_PLURAL = { goal: "goals", save: "saves", near_miss: "near misses", ch
 const KIND = { goal: "goal", save: "shot", near_miss: "shot", chance: "chance", tackle: "tackle" };
 const KINDS = [["goal", "goals"], ["shot", "shots"], ["chance", "chances"], ["tackle", "tackles"]];
 const kindOf = (c) => KIND[callFor(c)?.label] || null;
+const WALK_CHOICES = [
+  ["goal", "Goal"], ["shot", "Shot"], ["save", "Save"], ["chance", "Chance"], ["buildup", "Buildup"],
+  ["foul", "Foul"], ["assist", "Assist"], ["tackle", "Tackle"], ["other", "Not one"],
+];
+let walk = null; // {sid, ids, index} while a walkthrough is stepping through suggestions
 const SUGGEST_WHY = {
   goal: "players celebrate, so this looks like a goal",
   shot: "play moved in the goal mouth",
@@ -103,6 +108,81 @@ async function explainAt(sid, t, label, title) {
     const ex = await api("GET", `/api/sources/${sid}/explain?${q}`);
     showCoachNote(sid, title, ex, (srcById(sid)?.calls || []).length);
   } catch (e) { toast(e.message, true); }
+}
+
+function walkClips(sid) {
+  return clipsFor(sid).filter((c) => c.origin === "detected" && c.status !== "skipped")
+    .sort((a, b) => (a.rank ?? 1e6) - (b.rank ?? 1e6) || a.start - b.start);
+}
+
+function startWalk() {
+  stopReel();
+  const sid = sel.sourceId || data.sources.find((s) => s.kind === "long")?.id || data.sources[0]?.id;
+  if (!sid) { toast("Import a recording first."); return; }
+  const ids = walkClips(sid).map((c) => c.id);
+  if (!ids.length) { toast("No suggestions to walk through on this recording."); return; }
+  walk = { sid, ids, index: 0 };
+  showWalkStep();
+}
+
+function showWalkStep() {
+  const c = walk && clipById(walk.ids[walk.index]);
+  if (!c) { finishWalk(); return; }
+  selectClip(c.id, { play: true });
+  renderWalk();
+}
+
+function renderWalk() {
+  const bar = $("walk-bar");
+  if (!bar) return;
+  if (!walk) { bar.hidden = true; bar.innerHTML = ""; return; }
+  const c = clipById(walk.ids[walk.index]);
+  if (!c) { bar.hidden = true; return; }
+  const tags = suggestTags(c);
+  const why = tags.length ? `Suggested as ${tags.join(" and ")}.` : "No tag on this one.";
+  const buttons = WALK_CHOICES.map(([id, label]) =>
+    `<button class="btn small" data-walk="${id}">${label}</button>`).join("");
+  bar.hidden = false;
+  bar.innerHTML = `<span class="ask">What is this? ${walk.index + 1} of ${walk.ids.length}</span>
+    <span class="muted">${esc(why)} It plays once. Your answer is saved in the workspace as feedback.md.</span>
+    <div class="row">${buttons}
+      <button class="btn small ghost" data-walk="replay">Replay</button>
+      <button class="btn small ghost" data-walk="skip">Skip</button>
+      <button class="btn small ghost" data-walk="stop">Stop</button></div>`;
+}
+
+async function answerWalk(identify) {
+  const c = walk && clipById(walk.ids[walk.index]);
+  if (!c) return;
+  const token = walk;
+  try {
+    await api("POST", `/api/sources/${c.source_id}/feedback`, {
+      identify, clip_id: c.id, t: c.anchor ?? (c.start + c.end) / 2,
+    });
+    await refresh(true);
+  } catch (e) { toast(e.message, true); return; }
+  if (walk !== token) return;
+  walk.index += 1;
+  showWalkStep();
+}
+
+function stopWalk() {
+  const sid = walk?.sid;
+  const n = (srcById(sid)?.feedback || []).length;
+  walk = null;
+  renderWalk();
+  if (!sid || !n) return;
+  showCoachNote(sid, `Walkthrough saved (${n})`, {
+    lines: [
+      `${n} identification${n === 1 ? "" : "s"} written to feedback.md in this workspace.`,
+      "Goals, saves, chances, tackles and “not a highlight” are calls, so Re-tune can use them.",
+      "Shot, buildup, foul and assist stay in that file for the next tuning pass.",
+    ],
+  }, (srcById(sid)?.calls || []).length);
+}
+
+function finishWalk() {
+  stopWalk();
 }
 
 function showCoachNote(sid, title, ex, calls) {

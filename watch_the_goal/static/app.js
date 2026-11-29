@@ -156,6 +156,7 @@ function render() {
   $("details-btn").hidden = data.settings.template !== "recap";
   $("style-select").value = data.settings.style || "none";
   $("layout-select").value = data.settings.layout || "auto";
+  if (typeof renderWalk === "function") renderWalk();
 }
 
 function renderSources() {
@@ -1154,6 +1155,17 @@ function wire() {
     try { localStorage.setItem("wtg-best-first", e.target.checked ? "1" : "0"); } catch {}
   });
 
+  $("walk-btn").addEventListener("click", startWalk);
+  $("walk-bar").addEventListener("click", (e) => {
+    const act = e.target.closest("[data-walk]")?.dataset.walk;
+    if (!act || !walk) return;
+    if (act === "stop") stopWalk();
+    else if (act === "skip") { walk.index += 1; showWalkStep(); }
+    else if (act === "replay") {
+      const c = clipById(walk.ids[walk.index]);
+      if (c) playRange(c.source_id, c.start, c.end);
+    } else answerWalk(act);
+  });
   $("file-input").addEventListener("change", (e) => { importFiles(e.target.files); e.target.value = ""; });
   $("path-form").addEventListener("submit", (e) => { e.preventDefault(); importPaths($("path-input").value); });
   $("reset-btn").addEventListener("click", async () => {

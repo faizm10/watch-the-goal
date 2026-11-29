@@ -15,7 +15,7 @@ from . import director
 from .export import ExportClip, export_reel
 from .jobs import Job, JobRunner
 from .media import VIDEO_EXTENSIONS, MediaError, make_preview_proxy, probe
-from .project import Project, ProjectError
+from .project import CALL_LABELS, FEEDBACK_LABELS, FEEDBACK_TEXT, Project, ProjectError
 from .recap import FADE_SECONDS, board_text
 
 
@@ -282,6 +282,31 @@ class App:
                 p.update_clip(clip_id, status="kept" if label in coach.HIGHLIGHTS else "skipped")
             src_calls = len(src["calls"])
         return {"call": call, "calls": src_calls, "explain": self.explain(source_id, call["t"], label)}
+
+    def record_feedback(self, source_id: str, identify: str, t: float | None = None,
+                        clip_id: str | None = None, note: str = "") -> dict:
+        """Save a walkthrough answer and, when it is a call, record that call too.
+
+        Shot, buildup, foul and assist are kept on the clip and in feedback.md.
+        They are not calls, because re-tune has no bar for them yet.
+        """
+        if identify not in FEEDBACK_LABELS:
+            raise ProjectError(f"Identify must be one of {', '.join(FEEDBACK_LABELS)}")
+        p = self.project
+        suggested: list[str] = []
+        if clip_id is not None:
+            clip = p.clip(clip_id)
+            suggested = list(clip.get("tags") or [])
+            if t is None:
+                t = clip["anchor"] if clip["anchor"] is not None else (clip["start"] + clip["end"]) / 2
+        if identify in CALL_LABELS:
+            self.make_call(source_id, identify, t, clip_id)
+        elif clip_id is not None and p.clip(clip_id)["status"] == "candidate":
+            p.update_clip(clip_id, status="kept")
+        if t is None:
+            raise ProjectError("Feedback needs a time or a clip.")
+        entry = p.add_feedback(source_id, identify, t, clip_id, note, suggested)
+        return {"feedback": entry, "file": "feedback.md", "text": FEEDBACK_TEXT[identify]}
 
     def retune(self, source_id: str) -> Job:
         """Learn this recording's thresholds from its calls, then re-analyse."""
