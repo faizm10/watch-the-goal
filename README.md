@@ -53,18 +53,23 @@ Without uv: `pip install .` then `watch-the-goal`.
    Press `N` to add a clip anywhere detection missed.
 4. **Tag** as you watch: `1` goal, `2` save, `3` near miss, `4` chance, `5`
    tackle, `0` not a highlight. Each tag explains what the detector measured
-   there. **Re-tune from my calls** then adjusts the detector to agree with you
+   there. **Re-tune** then adjusts the detector to agree with you
    and re-ranks the suggestions.
 5. **Arrange.** Drag clips in the Reel panel, aim for 30–60 seconds, and press
-   **Preview reel**. Each clip has **✎** to trim it and **✕** to take it out.
+   **Play**. Click a clip to trim it. Move and remove appear on the row.
+   Under the preview, **Claude** or **ChatGPT** can do the same from a sentence
+   ("start clip 2 two seconds later", "hold longer on the goal"). The green
+   underline means that login is already on this machine. The footage stays here.
    Below the reel, **Suggestions** lists every moment not in it yet: **+** adds
-   one, **Add all** adds them all. **Auto-fill from suggestions** keeps the
+   one, **All** adds them all. **Fill** keeps the
    strongest ones until the reel is about the length you pick (one **Undo**
    reverts either).
-6. **Make it a recap** (optional). Choose **Match recap** to add an opening
-   title, scoreboards, a caption on each clip (`GOAL · 47'`), fades between
-   clips and an end card. **Write** drafts the words for you (see below).
-7. **Export.** Pick a shape (auto, 16:9, 9:16 or 1:1) and click **Export MP4**.
+6. **Recap** (optional). **Recap** stays at the top of the reel.
+   It adds an opening title, scoreboards, a caption on each clip
+   (`GOAL · 47'`), fades and an end card. **Titles** edits them. **Write**
+   drafts the words (see below).
+7. **Export.** Pick Cut or Recap at the top of the reel, a shape along the
+   bottom, and click **Export**. Recap opens the title, captions and scores.
 
 ### Getting around a recording
 
