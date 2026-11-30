@@ -58,9 +58,10 @@ Without uv: `pip install .` then `watch-the-goal`.
    and re-ranks the suggestions.
 5. **Arrange.** Drag clips in the Reel panel, aim for 30–60 seconds, and press
    **Play**. Click a clip to trim it. Move and remove appear on the row.
-   On the reel, **Claude** or **ChatGPT** can do the same from a sentence
+   In the box under the reel, **Claude** or **ChatGPT** can do the same from a sentence
    ("start clip 2 two seconds later", "hold longer on the goal", "caption it 1-0 for Naanstp").
-   The green underline means that login is already on this machine. Claude uses
+   The icon at the start of the box shows which one answers; click it to
+   switch. A green underline means that login is already on this machine. Claude uses
    the Claude Code login. ChatGPT uses `codex login`. The footage stays here.
    Below the reel, **Suggestions** lists every moment not in it yet: **+** adds
    one, **All** adds them all. **Fill** keeps the
@@ -70,8 +71,8 @@ Without uv: `pip install .` then `watch-the-goal`.
    It adds an opening title, scoreboards, a caption on each clip
    (`GOAL · 47'`), fades and an end card. **Titles** edits them. **Write**
    drafts the words (see below).
-7. **Export.** Pick Cut or Recap at the top of the reel, a shape along the
-   bottom, and click **Export**. The same button shows the progress, the reel
+7. **Export.** Pick Cut or Recap at the top of the reel, **Style** and
+   **Shape** from the dropdowns at the bottom, and click **Export**. The same button shows the progress, the reel
    downloads when it's done, and the button reads **Download** until you
    change something. Recap opens the title, captions and scores.
 

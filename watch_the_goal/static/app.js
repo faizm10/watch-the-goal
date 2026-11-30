@@ -541,12 +541,15 @@ let chatProvider = "";
 function paintWriters() {
   const ready = Object.fromEntries((data.writers || []).map((w) => [w.id, w]));
   if (!chatProvider) chatProvider = ready.claude?.ready ? "claude" : ready.openai?.ready ? "openai" : "claude";
-  for (const b of document.querySelectorAll("[data-chat]")) {
-    const w = ready[b.dataset.chat];
-    b.classList.toggle("ready", w?.via === "subscription" || w?.via === "key");
-    b.title = w?.via === "subscription" ? `Signed in with your ${w.login} login` : "";
-    b.setAttribute("aria-pressed", String(b.dataset.chat === chatProvider));
-  }
+  const w = ready[chatProvider];
+  const name = chatProvider === "openai" ? "ChatGPT" : "Claude";
+  const other = chatProvider === "openai" ? "Claude" : "ChatGPT";
+  const btn = $("chat-who");
+  // SVG has no .hidden property; set the attribute.
+  for (const mark of btn.querySelectorAll("[data-mark]")) mark.toggleAttribute("hidden", mark.dataset.mark !== chatProvider);
+  btn.classList.toggle("ready", !!w?.ready);
+  btn.setAttribute("aria-label", `${name} edits the reel${w?.ready ? "" : " (not set up)"}. Switch to ${other}.`);
+  $("chat-input").placeholder = `Ask ${name} to trim, zoom, caption…`;
 }
 
 function pushChat(who, text, isError = false) {
@@ -585,12 +588,8 @@ async function sendChat(e) {
 
 function paintLook() {
   const template = $("template-select").value || "plain";
-  const style = $("style-select").value || "none";
-  const layout = $("layout-select").value || "auto";
   $("details-btn").hidden = template !== "recap";
   for (const b of document.querySelectorAll("[data-look]")) b.setAttribute("aria-pressed", String(b.dataset.look === template));
-  for (const b of document.querySelectorAll("[data-style]")) b.setAttribute("aria-pressed", String(b.dataset.style === style));
-  for (const b of document.querySelectorAll("[data-layout]")) b.setAttribute("aria-pressed", String(b.dataset.layout === layout));
 }
 
 function editClip(id) {
@@ -1216,8 +1215,8 @@ function renderModelStatus() {
 // AI sign-ins (Settings). Logins belong to Claude Code and Codex; keys stay in memory.
 
 const AI_MARK = {
-  claude: () => document.querySelector('[data-chat="claude"] .mark')?.outerHTML || "",
-  openai: () => document.querySelector('[data-chat="openai"] .mark')?.outerHTML || "",
+  claude: () => document.querySelector('[data-mark="claude"]')?.outerHTML.replace(" hidden", "") || "",
+  openai: () => document.querySelector('[data-mark="openai"]')?.outerHTML.replace(" hidden", "") || "",
   gemini: () => "",
 };
 
@@ -1342,11 +1341,11 @@ function wire() {
   $("recap-cancel").onclick = () => $("recap-dialog").close();
   $("recap-dialog").onclose = () => { $("template-select").value = data.settings.template || "plain"; paintLook(); };
   $("chat-form").addEventListener("submit", sendChat);
-  document.querySelector(".who").addEventListener("click", (e) => {
-    const id = e.target.closest("[data-chat]")?.dataset.chat;
-    if (!id) return;
-    chatProvider = id;
+  $("chat-who").addEventListener("click", () => {
+    chatProvider = chatProvider === "openai" ? "claude" : "openai";
     paintWriters();
+    const w = (data.writers || []).find((x) => x.id === chatProvider);
+    toast(`${chatProvider === "openai" ? "ChatGPT" : "Claude"} edits the reel now${w?.ready ? "." : ". It isn't set up yet: open Settings to sign in."}`);
   });
   document.querySelector(".look").addEventListener("click", (e) => {
     const b = e.target.closest("[data-look]");
@@ -1357,18 +1356,6 @@ function wire() {
     paintLook();
     $("template-select").dispatchEvent(new Event("change"));
   });
-  for (const group of document.querySelectorAll(".seg")) {
-    group.addEventListener("click", (e) => {
-      const b = e.target.closest("button");
-      if (!b) return;
-      const select = b.dataset.style != null ? $("style-select") : $("layout-select");
-      const value = b.dataset.style ?? b.dataset.layout;
-      if (!value || value === select.value) return;
-      select.value = value;
-      paintLook();
-      select.dispatchEvent(new Event("change"));
-    });
-  }
   $("recap-form").onsubmit = async e => {
     e.preventDefault();
     const sources = {};

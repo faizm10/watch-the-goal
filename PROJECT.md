@@ -63,7 +63,8 @@ score, because it has no calibrated way to produce one.
    (`GOAL · 47'`), fades between clips, and an end card. **Titles** edits
    them. **Write** drafts the words (offline from tags and detection, or
    optionally Claude, OpenAI or Gemini). **Cut** is the footage on its own.
-7. **Export.** Shape auto, 16:9, 9:16 or 1:1, pinned under the reel. One
+7. **Export.** Pick **Style** (Off, Cinema, Hype) and **Shape** (Auto, 16:9,
+   9:16, 1:1) from the two dropdowns under the reel. One
    button does it all: **Export** shows its progress while rendering, the
    file downloads by itself when done, and the button then reads
    **Download 3m 18s** until the clips, style, shape or recap change, when it
@@ -133,9 +134,10 @@ memory until quit and are never saved in the project. Nothing changes until
 
 ### Editing with Claude or ChatGPT
 
-Under the preview, pick **Claude** or **ChatGPT** and say what to change:
-trim a clip, move or lengthen the hold, drop a clip, keep a suggestion, or
-switch to Cinema or Hype. A green underline means that login is already on
+In the box under the reel, say what to change: trim a clip, move or
+lengthen the hold, drop a clip, keep a suggestion, or switch to Cinema or
+Hype. The small icon at the start of the box shows who answers (Claude or
+ChatGPT); click it to switch. A green underline means that one is ready on
 this machine. The same sign-in as the captions is used, and a key pasted in
 Settings is used instead.
 
@@ -657,9 +659,9 @@ Three columns:
   Scrub tip shows a frame.
 - **Reel** — a length bar, Fill, and one row per clip: a frame, its tag
   and its time. Drag to reorder. Move and remove appear when the pointer
-  is on a row. Cut and Recap stay at the top. Style, shape, the Claude and
-  ChatGPT chat and one Export button (progress, then Download) stay pinned
-  at the bottom.
+  is on a row. Cut and Recap stay at the top. Three rows stay pinned at the
+  bottom: Style and Shape dropdowns; the chat box with a Claude/ChatGPT
+  switch at its start; Play and one Export button (progress, then Download).
   Suggestions and the walkthrough (saved as `feedback.md`)
   sit under the list. Slow, Hold, Zoom and Title are on the open clip,
   not on every row. Trimming a clip moves the freeze onto the finish
@@ -808,6 +810,9 @@ optional YOLOX / RF-DETR and Ollama review.
   holds AI sign-ins (start the Claude or ChatGPT login, paste or forget a
   key), the detector, AI review and New project. The recap dialog no longer
   has a key field.
+- The bottom of the reel is three rows instead of five: Style and Shape are
+  two dropdowns, the Claude/ChatGPT toggle row is a small switch inside the
+  chat box, then Play and Export.
 - Export and Download are one button that shows progress, downloads when
   done, and turns back into Export when the reel changes.
 

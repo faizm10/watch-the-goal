@@ -21,6 +21,8 @@ All notable changes to Watch the Goal are listed here. The format follows
 ### Changed
 - The top bar is **Add videos** (choose files or paste a path) and
   **Settings** (AI sign-ins, detector, AI review, New project).
+- The bottom of the reel is simpler: Style and Shape are two dropdowns, and
+  the Claude/ChatGPT toggle row is a small switch at the start of the chat box.
 - Export and Download are one button: it shows the progress, downloads the
   reel when done, and turns back into Export when the reel changes.
 - Selecting a clip no longer opens the measurement note; **Why?** does.
