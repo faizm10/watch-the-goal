@@ -135,7 +135,9 @@ def main() -> int:
             check(f"settings saved: detector {args.detector}, AI review {args.review}",
                   settings["detector"] == args.detector and settings["ai_review"]["enabled"] == (args.review != "off"))
 
-            # 3. Import: folder path, then file uploads.
+            # 3. Import: folder path, then file uploads, both from the Add videos menu.
+            page.click("#import-btn")
+            expect(page.locator("#import-menu")).to_be_visible()
             page.fill("#path-input", str(folder))
             page.press("#path-input", "Enter")
             if args.phone[1:]:
@@ -259,17 +261,17 @@ def main() -> int:
                 preview_png = page.locator("#composition").evaluate("c=>c.toDataURL()")
                 source_t = page.locator("#player").evaluate("v=>v.currentTime")
                 page.screenshot(path=str(out / "framing.png"))
-            page.click("#export-btn")
-            time.sleep(1)
-            st = wait_jobs(page, base, args.timeout, ("export",))
+            with page.expect_download(timeout=args.timeout * 1000) as download:
+                page.click("#export-btn")
+                time.sleep(1)
+                st = wait_jobs(page, base, args.timeout, ("export",))
             job = next(j for j in st["jobs"] if j["kind"] == "export")
             check(f"export: {job['status']} {job.get('error') or ''}".strip(), job["status"] == "done")
             page.screenshot(path=str(out / "5-exported.png"))
             if job["status"] == "done":
-                link = page.locator("#exports a[download]")
-                expect(link).to_be_visible()
-                href = link.get_attribute("href") or ""
-                check("export is ready to download", job["result"]["name"] in href)
+                # One button: it downloaded by itself, and now reads Download until the reel changes.
+                check("export downloaded by itself", download.value.suggested_filename == job["result"]["name"])
+                expect(page.locator("#export-btn")).to_contain_text("Download")
                 if args.recap:
                     offset = 2
                     for c in [c for c in st["clips"] if c["status"] == "kept"]:

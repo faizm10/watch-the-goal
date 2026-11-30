@@ -121,3 +121,21 @@ def test_app_export_job_uses_reel_order(media, tmp_path):
     first = frame_at(out, 0.5)
     assert abs(first[first.shape[0] // 2, first.shape[1] // 2] - 120) < 15  # sixty first now
     assert app.project.exports[0]["name"] == job.result["name"]
+    # The export remembers what it was made from; any change makes it out of date.
+    signature = app.project.exports[0]["signature"]
+    assert signature == app.project.reel_signature("landscape")
+    assert signature != app.project.reel_signature("portrait")
+    first_id = app.project.reel()[0]["id"]
+    app.project.update_clip(first_id, start=app.project.clip(first_id)["start"] + 0.5)
+    assert app.project.reel_signature("landscape") != signature
+
+
+def test_reel_signature_ignores_recap_text_in_a_plain_cut(media, tmp_path):
+    app = App(tmp_path / "ws")
+    app.import_paths([str(media["sixty"])])
+    clip = app.project.reel()[0]
+    before = app.project.reel_signature()
+    clip["caption"] = "GOAL"  # not shown without the recap
+    assert app.project.reel_signature() == before
+    app.project.settings["template"] = "recap"
+    assert app.project.reel_signature() != before

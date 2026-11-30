@@ -449,10 +449,29 @@ class App:
                 via = ""
             rows.append({
                 "id": pid, "label": label, "model": model, "env": env[0],
-                "ready": bool(via), "via": via,
+                "ready": bool(via), "via": via, "pasted": pid in self._keys,
                 "login": {"claude": "Claude", "openai": "ChatGPT"}.get(pid, ""),
+                "login_command": " ".join(c for c in writer.LOGIN_COMMANDS.get(pid, ()) if c != "--claudeai"),
             })
         return rows
+
+    def set_key(self, provider: str, key: str) -> list[dict]:
+        """Hold an API key in memory for this session (blank forgets it). Never saved."""
+        if provider not in writer.PROVIDERS:
+            raise ProjectError("Pick Claude, OpenAI or Gemini.")
+        key = str(key or "").strip()
+        if len(key) > 400 or any(ch.isspace() for ch in key):
+            raise ProjectError("That doesn't look like an API key.")
+        if key:
+            self._keys[provider] = key
+        else:
+            self._keys.pop(provider, None)
+        return self.writers()
+
+    def start_login(self, provider: str) -> dict:
+        if provider not in writer.LOGIN_COMMANDS:
+            raise ProjectError("Only Claude and ChatGPT have a sign-in. Paste a Gemini key instead.")
+        return writer.start_login(provider)
 
     def draft_text(self, provider: str, key: str = "", model: str = "") -> dict:
         """A proposal for the title, captions and end card. Saving it is a separate step."""
@@ -497,6 +516,7 @@ class App:
             end = self.project.settings.get("end_card", "") if recap else ""
             reel = self.project.reel()
             sources = {s["id"]: s for s in self.project.sources}
+            signature = self.project.reel_signature(layout)
             clips = []
             for i, c in enumerate(reel):
                 s = sources[c["source_id"]]
@@ -520,6 +540,7 @@ class App:
             result["name"] = out.name
             result["created"] = time.time()
             result["layout"] = layout
+            result["signature"] = signature
             self.project.add_export(result)
             return result
 

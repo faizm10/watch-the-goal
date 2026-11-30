@@ -102,8 +102,9 @@ the goal is, and a wrong trim would cut the moment the clip was filmed for.
 
 ## 4. Player evidence (optional)
 
-Choose a detector in **Analysis** (or `detect --detector`). Both run on the CPU
-through OpenCV's DNN module and only keep the COCO "person" class, behind one
+Choose a detector in **Settings** (or `detect --detector`). Both run on the CPU
+through OpenCV's DNN module and keep the COCO "person" class (and, for the
+ball below, "sports ball"), behind one
 interface (`vision/detectors.py`): **YOLOX-S** from OpenCV Zoo (640×640) and
 **RF-DETR Nano** (384×384). Person detection per frame is kept separate from
 event scoring: the detector only returns boxes, and `vision/players.py` turns
@@ -130,6 +131,41 @@ Then:
   is at least 4 and at least 3 above usual.
 - If the lens was blocked, "motion near the marked goal" is withdrawn; a
   moment with nothing else behind it is dropped.
+
+### Ball into the goal (`vision/ball.py`)
+
+Only with a detector on and a goal marked, and only for candidates with
+motion in a goal mouth. In a wide shot the ball is a few pixels across: on
+the synthetic match the whole-frame pass found the 7 px ball in about one
+frame in five and scored white socks and heads instead. So the ball is looked
+for in a crop around the goal named in the moment's reason (the goal box
+widened by its own size on every side, upscaled by the detector), 8 frames a
+second from 2.5 s before to 1.5 s after the moment. Person frames stay at
+1 fps; one decode pass serves both.
+
+- **Tracks**: greedy nearest neighbour, at most 0.6 frame widths a second plus
+  0.02 for jitter, gaps up to 1.2 s, at least 3 points.
+- **The ball in play**: of the tracks that move at least 0.03 frame widths, the
+  one with the highest total score. A stray sock makes a weaker, shorter track.
+- **Went in**: seen outside the goal box (by more than a tenth of its size),
+  then inside, and in the next 1.5 s inside at least as often as outside;
+  vanishing into the net is fine. The box must have been empty before the
+  approach, so a ball still in the net from the last goal is not a new goal.
+- Not when the lens is blocked.
+
+Then "ball went into the left goal" is added, the strength goes up by 2.5,
+the suggestion is tagged **goal** (an AI review that says save or near miss
+wins), and the clip's moment moves to when the ball went in, keeping 6 s
+before it and half a post-roll after.
+
+On the synthetic match with both goals marked, goals tagged **goal** went
+from 0/3 to 2/3 with both detectors, with no false goal tags; goals found
+stayed 3/3; tagged moments are within 0.5–1.0 s of the labelled finish.
+Detector time went from 1.3 to 3.7 s per minute (YOLOX) and 1.7 to 4.9
+(RF-DETR Nano). Things that made it worse and were dropped: whole-frame
+detection; linking by predicted position (a sharp turn splits the track and
+the first half "vanishes" in the box); counting every track with a decent
+mean score instead of the strongest one. Not measured on real footage yet.
 
 Tracking (ByteTrack) was evaluated and not added: counts at 1 fps don't need
 identities, and tracking needs about 10 fps, which multiplies detector time by

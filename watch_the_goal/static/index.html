@@ -14,16 +14,21 @@
       <span>Watch the Goal</span>
     </div>
     <div class="top-actions">
-      <label class="btn primary file-picker" data-help="Choose video files to copy into this project’s workspace.">
-        <input id="file-input" type="file" accept="video/*,.mov,.mp4,.m4v,.mkv" multiple aria-label="Add videos">
-        Add videos
-      </label>
-      <form id="path-form" class="path-form">
-        <input id="path-input" type="text" placeholder="…or paste a file/folder path" spellcheck="false">
-        <button class="btn" type="submit" data-help="Import a file or folder from its existing location.">Import</button>
-      </form>
-      <button id="settings-btn" class="btn ghost" data-help="Configure the optional player detector and local AI review.">Analysis</button>
-      <button id="reset-btn" class="btn ghost" data-help="Start a fresh project. Your original video files stay on disk.">New project</button>
+      <div class="pop-wrap">
+        <button id="import-btn" class="btn primary" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="import-menu">Add videos <span aria-hidden="true">▾</span></button>
+        <div id="import-menu" class="pop import-pop" hidden>
+          <label class="btn primary file-picker" data-help="Choose video files to copy into this project’s workspace.">
+            <input id="file-input" type="file" accept="video/*,.mov,.mp4,.m4v,.mkv" multiple aria-label="Choose video files">
+            Choose files…
+          </label>
+          <form id="path-form" class="path-form">
+            <input id="path-input" type="text" placeholder="…or paste a file or folder path" spellcheck="false" aria-label="File or folder path">
+            <button class="btn" type="submit" data-help="Import a file or folder from where it is. Nothing is copied.">Import</button>
+          </form>
+          <p class="muted small">Or drop videos anywhere on this page.</p>
+        </div>
+      </div>
+      <button id="settings-btn" class="btn ghost" type="button" data-help="AI sign-ins, the player detector, AI review and a new project.">Settings <span id="settings-dot" class="ai-dot" hidden></span></button>
     </div>
   </header>
 
@@ -57,12 +62,20 @@
             <option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option>
             <option value="2">2×</option><option value="4">4×</option>
           </select>
+          <span class="volume" role="group" aria-label="Volume">
+            <button id="mute-btn" class="btn small icon" type="button" aria-pressed="false" aria-label="Mute" data-help="Mute or unmute (M).">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path class="wave" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="cross" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 9l5 6M21 9l-5 6"/></svg>
+            </button>
+            <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+          </span>
           <button class="btn small" id="undo-btn" disabled data-help="Undo the last trim, reel reorder or auto-fill (Ctrl/⌘ Z).">Undo</button>
           <span id="transport-note" class="muted"></span>
           <span class="spacer"></span>
           <button id="live-btn" class="btn small" aria-pressed="false" data-help="See the audio and motion signals at the playhead (D).">Live</button>
-          <button id="missed-btn" class="btn small" data-help="Mark a goal at the playhead and create a clip if needed (G)." disabled>Goal</button>
-          <button id="new-clip-btn" class="btn" data-help="Create a clip around the current playhead position (N)." disabled>+ Clip</button>
+          <div class="pop-wrap">
+            <button id="new-clip-btn" class="btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="clip-menu" data-help="Add a clip at the playhead and say what it is: goal (G or 1), save (2)… or untagged (N)." disabled>+ Clip <span aria-hidden="true">▾</span></button>
+            <div id="clip-menu" class="pop clip-menu" role="menu" aria-label="Add a clip as" hidden></div>
+          </div>
         </div>
       </section>
       <div id="coach-note" class="coach-note" hidden aria-live="polite"></div>
@@ -106,7 +119,7 @@
             <option value="90">90s</option>
             <option value="all">All</option>
           </select>
-          <button id="reel-add-btn" class="btn small" disabled aria-label="Add a clip" data-help="Add a 15 s clip ending 5 s after the playhead (N).">+</button>
+          <button id="reel-add-btn" class="btn small" type="button" disabled aria-label="Add a clip" aria-haspopup="menu" aria-expanded="false" aria-controls="clip-menu" data-help="Add a clip at the playhead and say what it is (N for untagged).">+</button>
         </div>
         <ol id="reel-list" class="reel-list"></ol>
         <section id="suggest-box" class="suggest-box" hidden>
@@ -156,10 +169,9 @@
         </form>
         <div class="row">
           <button id="preview-reel-btn" class="btn" data-help="Play the kept clips in reel order with the selected framing." disabled>Play</button>
-          <button id="export-btn" class="btn primary grow" data-help="Render the kept clips as one MP4. Keep a clip to enable export." disabled>Export</button>
+          <button id="export-btn" class="btn primary grow export-btn" type="button" data-help="Render the kept clips as one MP4, then download it. Keep a clip to enable export." disabled>Export</button>
         </div>
         <div aria-live="polite" id="export-status" class="export-status"></div>
-        <div id="exports" class="exports"></div>
       </div>
     </aside>
   </main>
@@ -174,7 +186,6 @@
       <div class="writer">
         <div class="writer-row">
           <label>Write them with <select id="writer-provider"></select></label>
-          <label id="writer-key-row" hidden>API key <input id="writer-key" type="password" autocomplete="off" placeholder="Paste a key"></label>
           <label id="writer-model-row" hidden>Model <input id="writer-model"></label>
           <button type="button" class="btn" id="writer-btn">Write</button>
         </div>
@@ -200,11 +211,17 @@
 
   <dialog id="settings-dialog" class="goal-dialog settings-dialog">
     <form method="dialog">
-      <h3>Analysis</h3>
-      <p class="muted">Both are optional. Without them, suggestions come from crowd noise, motion and marked goal areas. Everything runs on this computer.</p>
+      <h3>Settings</h3>
+      <fieldset>
+        <legend>AI sign-ins</legend>
+        <p class="muted">For <b>Write</b> in the recap and the <b>Edit</b> box under the reel. Only text is sent (clip times, tags, detector notes), never footage. Logins stay where Claude Code and Codex keep them. A pasted key stays in this app’s memory until you quit.</p>
+        <div id="ai-rows" class="ai-rows"></div>
+        <div class="row"><button type="button" id="ai-refresh" class="btn small">Check again</button><span id="ai-status" class="muted small" aria-live="polite"></span></div>
+      </fieldset>
+      <p class="muted">The detector and AI review are optional. Without them, suggestions come from crowd noise, motion and marked goal areas. Both run on this computer.</p>
       <fieldset>
         <legend>Player detector</legend>
-        <p class="muted">Counts players near a marked goal and players bunched together, and ignores goal-box motion caused by someone right in front of the camera. Adds about 1–2 s per minute of footage. Re-analyse a recording to use it.</p>
+        <p class="muted">Counts players near a marked goal and players bunched together, and ignores goal-box motion caused by someone right in front of the camera. With a goal marked, it also follows the ball into that goal, which tags a goal and puts the clip’s moment where the ball went in. About 1–2 s per minute of footage, 3–5 s with a goal marked. Re-analyse a recording to use it.</p>
         <select id="detector-select">
           <option value="none">Off (crowd noise and motion only)</option>
           <option value="yolox">YOLOX-S (OpenCV Zoo, Apache-2.0)</option>
@@ -220,6 +237,10 @@
         <div class="row"><label for="review-endpoint" class="muted">Ollama</label><input id="review-endpoint" type="text" spellcheck="false"></div>
         <div class="row"><label for="review-max" class="muted">Suggestions to check</label><input id="review-max" type="number" min="1" max="20"></div>
         <div class="row"><button type="button" id="review-check" class="btn small">Check model</button><span id="review-status" class="muted small"></span></div>
+      </fieldset>
+      <fieldset>
+        <legend>Project</legend>
+        <div class="row"><button type="button" id="reset-btn" class="btn small danger" data-help="Start a fresh project. Your original video files stay on disk.">New project</button><span class="muted small">Clears clips, reel and exports from this workspace. Your videos stay on disk.</span></div>
       </fieldset>
       <div class="row">
         <span class="spacer"></span>

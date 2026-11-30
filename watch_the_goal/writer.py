@@ -17,6 +17,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -376,6 +377,40 @@ def _chatgpt_signed_in() -> bool:
         return False
     tokens = data.get("tokens") or {}
     return data.get("auth_mode") == "chatgpt" and bool(tokens.get("access_token")) and bool(tokens.get("account_id"))
+
+
+# The command that signs this machine in to each subscription. Both open the
+# browser and wait for it on a local callback, so they run without a terminal.
+LOGIN_COMMANDS = {"claude": ("claude", "auth", "login", "--claudeai"), "openai": ("codex", "login")}
+
+
+def forget_subscription(provider: str | None = None) -> None:
+    """Drop the cached signed-in answer so the next check asks again."""
+    with _CACHE_LOCK:
+        for name in [k for k in _CACHE if k.startswith("sub:") and (provider is None or k == f"sub:{provider}")]:
+            _CACHE.pop(name, None)
+
+
+def start_login(provider: str) -> dict:
+    """Start the provider's own sign-in in the background. It opens the browser;
+    the login is written where that tool keeps it, never into the project."""
+    cmd = LOGIN_COMMANDS.get(provider)
+    if cmd is None:
+        raise WriterError(f"{PROVIDERS[provider][0] if provider in PROVIDERS else provider} has no sign-in. Paste a key.")
+    command = " ".join(cmd[:-1] if cmd[-1] == "--claudeai" else cmd)
+    exe = shutil.which(cmd[0])
+    if exe is None:
+        tool = "Claude Code" if provider == "claude" else "Codex"
+        return {"started": False, "command": command,
+                "message": f"{tool} isn't installed here. Install it, then run `{command}` in a terminal."}
+    try:
+        subprocess.Popen([exe, *cmd[1:]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError as exc:
+        return {"started": False, "command": command, "message": f"Couldn't start `{command}`: {exc}"}
+    forget_subscription(provider)
+    return {"started": True, "command": command,
+            "message": f"Finish signing in in your browser. If nothing opened, run `{command}` in a terminal."}
 
 
 def subscription_ready(provider: str) -> bool:

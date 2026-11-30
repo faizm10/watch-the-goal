@@ -41,8 +41,8 @@ Without uv: `pip install .` then `watch-the-goal`.
 
 ## How to use it
 
-1. **Import.** Click **Add videos**, drop files on the page, or paste a file or
-   folder path. MP4, MOV, M4V, MKV and WebM all work, including iPhone HEVC and
+1. **Import.** Click **Add videos** to choose files or paste a file or folder
+   path, or drop files anywhere on the page. MP4, MOV, M4V, MKV and WebM all work, including iPhone HEVC and
    portrait video. Long recordings are analysed (about a minute per hour of
    1080p) and get suggested moments; short clips go straight into the reel.
 2. **Trim the match** (optional). Click **Trim match** on a recording and set
@@ -50,7 +50,8 @@ Without uv: `pip install .` then `watch-the-goal`.
    ignored and greyed out.
 3. **Review.** Walk the suggestions with `J` / `L`, keep with `K`, skip with
    `X`. Drag a clip's edges, or press **⟵ 5s earlier** to catch the buildup.
-   Press `N` to add a clip anywhere detection missed.
+   **+ Clip** adds a clip detection missed and asks what it was (Goal, Save,
+   Near miss, Chance, Tackle, or No tag). `N` adds one untagged, `G` a goal.
 4. **Tag** as you watch: `1` goal, `2` save, `3` near miss, `4` chance, `5`
    tackle, `0` not a highlight. Each tag explains what the detector measured
    there. **Re-tune** then adjusts the detector to agree with you
@@ -70,7 +71,11 @@ Without uv: `pip install .` then `watch-the-goal`.
    (`GOAL · 47'`), fades and an end card. **Titles** edits them. **Write**
    drafts the words (see below).
 7. **Export.** Pick Cut or Recap at the top of the reel, a shape along the
-   bottom, and click **Export**. Recap opens the title, captions and scores.
+   bottom, and click **Export**. The same button shows the progress, the reel
+   downloads when it's done, and the button reads **Download** until you
+   change something. Recap opens the title, captions and scores.
+
+The volume slider and mute (`M`) sit next to the playback speed.
 
 ### Getting around a recording
 
@@ -79,7 +84,9 @@ Without uv: `pip install .` then `watch-the-goal`.
 | `Space` | play / pause |
 | `J` / `L` | previous / next clip |
 | `K` / `X` | keep / skip |
-| `N` | new clip at the playhead |
+| `N` | new untagged clip at the playhead |
+| `G` | goal at the playhead |
+| `M` | mute / unmute |
 | `1`–`5`, `0` | tag goal, save, near miss, chance, tackle; not a highlight |
 | `[` / `]` | set start / end at the playhead |
 | `Shift+←` / `Shift+→` | start 5 s earlier / end 5 s later |
@@ -101,10 +108,14 @@ In the recap dialog, **Write** fills in the title, captions and end card.
   detector's notes, the scoreboard and the match minute.
 - **Claude or OpenAI** write it from the login already on this machine.
   Claude uses `claude auth login`. OpenAI uses `codex login` (ChatGPT) and
-  that login's model. Paste a key, or set `ANTHROPIC_API_KEY` or
-  `OPENAI_API_KEY`, to use the API instead (`uv sync --extra ai`).
-- **Gemini** writes it from a pasted key or `GEMINI_API_KEY`, after
-  `uv sync --extra ai`.
+  that login's model. A key pasted in **Settings**, or `ANTHROPIC_API_KEY` /
+  `OPENAI_API_KEY`, uses the API instead (`uv sync --extra ai`).
+- **Gemini** writes it from a key pasted in **Settings** or `GEMINI_API_KEY`,
+  after `uv sync --extra ai`.
+
+**Settings → AI sign-ins** shows which of these are ready. **Sign in with
+Claude** or **Sign in with ChatGPT** runs `claude auth login` or `codex login`
+for you (it opens the browser).
 
 Only text is sent (team names, score, minutes, tags and detector notes), never
 footage or file names. A login and a pasted key stay in memory until you quit
@@ -112,10 +123,12 @@ and are never saved. Nothing changes until you click **Save recap**.
 
 ### Optional local extras
 
-Open **Analysis** to download a small player detector (YOLOX or RF-DETR Nano,
+Open **Settings** to download a small player detector (YOLOX or RF-DETR Nano,
 one click) or to turn on AI review by a vision model you run locally with
 [Ollama](https://ollama.com). Both stay on your machine. For a fixed camera,
-**Mark goals** so movement in each goal mouth counts as evidence too.
+**Mark goals** so movement in each goal mouth counts as evidence too; with a
+detector on, the app then also follows the ball into that goal and tags the
+moments where it goes in as goals.
 
 ## How detection works
 

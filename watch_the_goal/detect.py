@@ -294,7 +294,7 @@ def reason_kind(reason: str) -> str:
 # a shot the camera missed, and an assist is the buildup already kept in the
 # clip, not a pass the detector can name.
 TAG_WHY = {
-    "goal": "players celebrate, so this looks like a goal",
+    "goal": "the ball went into a marked goal, or players celebrate",
     "shot": "play moved in the goal mouth",
     "chance": "a crowd reaction or a stoppage, away from the goal mouth",
     "buildup": "the clip keeps the run of play into the moment",
@@ -313,6 +313,8 @@ def kinds_from_reasons(reasons: list[str]) -> list[str]:
         kinds.append("attack")
     if "play stopped after" in text:
         kinds.append("lull")
+    if "ball went into" in text:
+        kinds.append("ball_in")
     return kinds
 
 
@@ -320,8 +322,9 @@ def suggestion_tags(kinds: list[str] | None, review_label: str | None = None) ->
     """The tags a suggestion can stand behind.
 
     Motion in a marked goal area is a shot: a shot, a save and a goal all
-    look like that. A celebration from AI review is the only thing that
-    makes it a goal. Anything else that was loud or stopped play is a
+    look like that. Two things make it a goal: the ball tracked into a marked
+    goal and staying there, or a celebration from AI review. A review that
+    calls it a save or a near miss outranks the ball. Anything else that was loud or stopped play is a
     chance. The camera following play in adds buildup beside the other tag.
     A review that says it is not a highlight clears the tags; the reasons stay.
     """
@@ -329,9 +332,9 @@ def suggestion_tags(kinds: list[str] | None, review_label: str | None = None) ->
         return []
     found = set(kinds or [])
     tags: list[str] = []
-    if review_label == "likely_goal":
+    if review_label == "likely_goal" or ("ball_in" in found and review_label not in ("save", "near_miss")):
         tags.append("goal")
-    elif "goal" in found or review_label in ("save", "near_miss"):
+    elif found & {"goal", "ball_in"} or review_label in ("save", "near_miss"):
         tags.append("shot")
     elif found & {"audio", "attack", "lull", "players"}:
         tags.append("chance")
@@ -588,6 +591,8 @@ def find_moments(
 # --------------------------------------------------------------------------
 # Player evidence (from the optional person detector)
 
+BALL_IN_BOOST = 2.5  # the ball tracked into a marked goal: the strongest single piece of evidence
+BALL_IN_LEAD = 6.0  # seconds kept before the ball crosses when the clip has to move to include it
 PLAYERS_NEAR_GOAL_MIN = 2  # at least this many players near a marked goal...
 PLAYERS_NEAR_GOAL_EXTRA = 2  # ...and this many more than usual
 BUNCH_MIN = 4
@@ -611,6 +616,18 @@ def apply_player_evidence(moments: list[Moment], evidence: list, post_roll: floa
             m.strength -= 2.0
             if "audio" not in m.kinds:
                 continue
+        into = getattr(ev, "ball", None)
+        if into is not None and into.into_goal_t is not None and not ev.lens_blocked:
+            m.reasons.append(f"ball went into the {into.into_goal_label}")
+            m.strength += BALL_IN_BOOST
+            if "ball_in" not in m.kinds:
+                m.kinds.append("ball_in")
+            # The ball crossing is the moment itself: anchor the clip on it and keep the reaction.
+            m.anchor = round(into.into_goal_t, 2)
+            if not m.start <= m.anchor <= m.end - post_roll / 2:
+                limit = duration or float("inf")
+                m.start, m.end = fit_window(min(m.start, m.anchor - BALL_IN_LEAD),
+                                            min(limit, max(m.end, m.anchor + post_roll / 2)), m.anchor, limit)
         if (ev.near_goal_label and ev.near_goal_peak >= PLAYERS_NEAR_GOAL_MIN
                 and ev.near_goal_peak >= ev.near_goal_typical + PLAYERS_NEAR_GOAL_EXTRA):
             m.reasons.append(f"{ev.near_goal_peak} players near the {ev.near_goal_label} "

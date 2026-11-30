@@ -4,6 +4,11 @@ Every detector takes a BGR frame and returns an ``(N, 5)`` float array of
 ``x0, y0, x1, y1, score`` in that frame's pixels, people only. Both models
 run through OpenCV's DNN module, so no extra runtime is needed.
 
+Both are COCO models, so the same network also scores "sports ball".
+``detect_balls`` runs it on a crop (the area around a marked goal), where a
+ball only a few pixels wide in the whole frame is big enough to find. Ball
+tracking (:mod:`watch_the_goal.vision.ball`) uses it with no second model.
+
 Distant players are often under 20 px tall in a 1080p wide shot. ``tiles``
 splits the frame into overlapping parts and detects in each, which trades
 time for recall on small people.
@@ -25,6 +30,12 @@ class PersonDetector(Protocol):
     name: str
 
     def detect(self, frame: np.ndarray) -> np.ndarray: ...
+
+    def detect_balls(self, image: np.ndarray) -> np.ndarray: ...
+
+
+BALL_THRESHOLD = 0.15  # a distant ball is a few pixels wide and scores low
+EMPTY = np.zeros((0, 5), dtype=np.float32)
 
 
 def nms(boxes: np.ndarray, iou: float = 0.5) -> np.ndarray:
@@ -55,23 +66,28 @@ class _Base:
         self.threshold = threshold
         self.tiles = tiles
 
-    def _infer(self, image: np.ndarray) -> np.ndarray:
+    def _infer(self, image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """People and balls in ``image``."""
         raise NotImplementedError
 
     def detect(self, frame: np.ndarray) -> np.ndarray:
         cols, rows = self.tiles
         if cols * rows <= 1:
-            return self._infer(frame)
+            return self._infer(frame)[0]
         h, w = frame.shape[:2]
-        found = [self._infer(frame)]  # whole frame too, for people split by a tile edge
+        found = [self._infer(frame)[0]]  # whole frame too, for people split by a tile edge
         for x0, y0, x1, y1 in tile_grid(w, h, cols, rows):
-            boxes = self._infer(frame[y0:y1, x0:x1])
+            boxes = self._infer(frame[y0:y1, x0:x1])[0]
             if len(boxes):
                 boxes = boxes.copy()
                 boxes[:, [0, 2]] += x0
                 boxes[:, [1, 3]] += y0
                 found.append(boxes)
         return nms(np.concatenate(found), 0.5)
+
+    def detect_balls(self, image: np.ndarray) -> np.ndarray:
+        """Balls in ``image`` (usually a crop), in its pixels. One pass, no tiles."""
+        return self._infer(image)[1]
 
 
 class YoloxPersons(_Base):
@@ -93,7 +109,7 @@ class YoloxPersons(_Base):
         self.grids = np.concatenate(grids).astype(np.float32)
         self.expanded = np.concatenate(strides).astype(np.float32)
 
-    def _infer(self, image: np.ndarray) -> np.ndarray:
+    def _infer(self, image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         h, w = image.shape[:2]
         ratio = min(self.size / h, self.size / w)
         canvas = np.full((self.size, self.size, 3), 114.0, dtype=np.float32)
@@ -104,33 +120,40 @@ class YoloxPersons(_Base):
         out = self.net.forward(self.net.getUnconnectedOutLayersNames())[0][0]
         return self.decode(out, ratio)
 
-    def decode(self, out: np.ndarray, ratio: float) -> np.ndarray:
-        scores = out[:, 4] * out[:, 5]  # objectness x person (COCO class 0)
-        keep = scores >= self.threshold
+    def decode(self, out: np.ndarray, ratio: float) -> tuple[np.ndarray, np.ndarray]:
+        # Objectness x class score. COCO class 0 is a person, 32 a sports ball.
+        people = self._boxes(out, out[:, 4] * out[:, 5], self.threshold, ratio, 0.5)
+        balls = (self._boxes(out, out[:, 4] * out[:, 5 + 32], BALL_THRESHOLD, ratio, 0.3)
+                 if out.shape[1] > 5 + 32 else EMPTY)
+        return people, balls
+
+    def _boxes(self, out: np.ndarray, scores: np.ndarray, threshold: float, ratio: float, iou: float) -> np.ndarray:
+        keep = scores >= threshold
         if not keep.any():
-            return np.zeros((0, 5), dtype=np.float32)
+            return EMPTY
         d = out[keep]
         xy = (d[:, :2] + self.grids[keep]) * self.expanded[keep]
         wh = np.exp(d[:, 2:4]) * self.expanded[keep]
         boxes = np.concatenate([xy - wh / 2, xy + wh / 2], 1) / ratio
-        return nms(np.concatenate([boxes, scores[keep, None]], 1).astype(np.float32), 0.5)
+        return nms(np.concatenate([boxes, scores[keep, None]], 1).astype(np.float32), iou)
 
 
 class RfDetrNanoPersons(_Base):
     """RF-DETR Nano (ONNX). Plain 384x384 resize, ImageNet normalisation,
-    300 queries with sigmoid class scores; COCO id 1 is a person."""
+    300 queries with sigmoid class scores; COCO id 1 is a person, 37 a sports ball."""
 
     name = "rfdetr-nano"
     size = 384
     mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
     std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
     person = 1
+    ball = 37
 
     def __init__(self, path: str, threshold: float = 0.3, tiles: tuple[int, int] = (1, 1)):
         super().__init__(threshold, tiles)
         self.net = cv2.dnn.readNet(str(path))
 
-    def _infer(self, image: np.ndarray) -> np.ndarray:
+    def _infer(self, image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         h, w = image.shape[:2]
         rgb = cv2.cvtColor(cv2.resize(image, (self.size, self.size), interpolation=cv2.INTER_LINEAR),
                            cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
@@ -139,15 +162,22 @@ class RfDetrNanoPersons(_Base):
         boxes, logits = self.net.forward(["pred_boxes", "logits"])
         return self.decode(boxes[0], logits[0], w, h)
 
-    def decode(self, boxes: np.ndarray, logits: np.ndarray, w: int, h: int) -> np.ndarray:
-        scores = 1.0 / (1.0 + np.exp(-logits[:, self.person]))
-        keep = scores >= self.threshold
+    def decode(self, boxes: np.ndarray, logits: np.ndarray, w: int, h: int) -> tuple[np.ndarray, np.ndarray]:
+        people = self._boxes(boxes, logits[:, self.person], self.threshold, w, h, 0.7)
+        balls = (self._boxes(boxes, logits[:, self.ball], BALL_THRESHOLD, w, h, 0.3)
+                 if logits.shape[1] > self.ball else EMPTY)
+        return people, balls
+
+    @staticmethod
+    def _boxes(boxes: np.ndarray, logits: np.ndarray, threshold: float, w: int, h: int, iou: float) -> np.ndarray:
+        scores = 1.0 / (1.0 + np.exp(-logits))
+        keep = scores >= threshold
         if not keep.any():
-            return np.zeros((0, 5), dtype=np.float32)
+            return EMPTY
         cx, cy, bw, bh = boxes[keep].T
         out = np.stack([(cx - bw / 2) * w, (cy - bh / 2) * h, (cx + bw / 2) * w, (cy + bh / 2) * h,
                         scores[keep]], 1)
-        return nms(out.astype(np.float32), 0.7)
+        return nms(out.astype(np.float32), iou)
 
 
 def load(name: str, threshold: float | None = None, tiles: tuple[int, int] = (1, 1)) -> PersonDetector:

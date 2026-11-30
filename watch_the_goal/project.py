@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections import deque
 import copy
+import hashlib
 import json
 import math
 import threading
@@ -704,6 +705,32 @@ class Project:
 
     def reel(self) -> list[dict]:
         return [self.clips[cid] for cid in self.order if self.clips[cid]["status"] == "kept"]
+
+    def reel_signature(self, layout: str | None = None) -> str:
+        """A fingerprint of everything an export reads: the kept clips in order,
+        their trims, framing and plans, the look, the shape and the recap text.
+        An export whose signature differs from the current one is out of date."""
+        with self.lock:
+            st = self.settings
+            recap = st.get("template") == "recap"
+            style = st.get("style") or "none"
+            sources = {s["id"]: s for s in self.sources}
+            clips = []
+            for c in self.reel():
+                row = {"id": c["id"], "source": c["source_id"], "start": c["start"], "end": c["end"],
+                       "crop": c.get("crop")}
+                if recap:
+                    row["caption"] = c.get("caption", "")
+                    row["board"] = sources.get(c["source_id"], {}).get("scoreboard", {})
+                if style != "none":
+                    row["plan"] = c.get("plan")
+                clips.append(row)
+            payload = {
+                "layout": layout or st.get("layout") or "auto", "style": style, "recap": recap,
+                "title": st.get("title", "") if recap else "", "end": st.get("end_card", "") if recap else "",
+                "clips": clips,
+            }
+        return hashlib.sha1(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
     def add_export(self, record: dict) -> None:
         with self.lock:
