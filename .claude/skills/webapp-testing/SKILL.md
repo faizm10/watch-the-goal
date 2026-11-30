@@ -55,7 +55,7 @@ Look at a screenshot before choosing selectors. Assert on `/api/state`, not on t
 
 | Thing | Selector |
 |---|---|
-| Import by path | `#path-input` then Enter (a file or a folder) |
+| Import by path | `#import-btn` (opens the Add videos menu), then `#path-input` and Enter (a file or a folder) |
 | Upload files | `#file-input` (`set_input_files`, multiple) |
 | Source card, its buttons | `.source[data-src=ID]`, `[data-act=analyze]`, `[data-act=review]`, `[data-act=goals]` |
 | Clip on the timeline | `.block[data-clip=ID]` |
@@ -63,10 +63,11 @@ Look at a screenshot before choosing selectors. Assert on `/api/state`, not on t
 | Reasons, AI verdict | `#editor .reason`, `#editor .reason.ai`, `#editor .reason.ai.fail` |
 | Reel item, reorder | hover `#reel-list .reel-item[data-clip=ID]`, then `[data-move="-1"]` or `[data-move="1"]` |
 | Reel item, edit / remove | `[data-reel="edit"]`, `[data-reel="remove"]` (back to a suggestion) |
-| Add a clip at the playhead | `#reel-add-btn` |
+| Add a clip at the playhead | `#new-clip-btn` or `#reel-add-btn` opens `#clip-menu`; pick `[data-add-as=goal]` … or `[data-add-as=""]` (no tag) |
 | Suggestions not in the reel | `#suggest-list .suggest-item[data-clip=ID]`, its `[data-add]`; `#add-all-btn` |
-| Analysis settings | `#settings-btn`, `#detector-select`, `#review-enabled`, `#review-endpoint`, `#review-check`, `#settings-save` |
-| Export | `[data-layout]`, `[data-look]`, `#export-btn`, `#export-status` |
+| Settings | `#settings-btn`, AI sign-ins `.ai-row[data-ai=ID]`, `#detector-select`, `#review-enabled`, `#review-endpoint`, `#review-check`, `#settings-save`, `#reset-btn` |
+| Export | `#style-select`, `#layout-select` (`select_option`), `[data-look]`, `#export-btn` (Export → progress → Download), `#export-status` |
+| Chat | `#chat-who` switches Claude / ChatGPT, `#chat-input`, `#chat-send` |
 
 Keyboard shortcuts work too: `J`/`L` previous/next suggestion, `K` keep, `X` skip, `[`/`]` set start/end at the playhead.
 

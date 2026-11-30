@@ -235,7 +235,7 @@ def main() -> int:
                 page.click("#undo-btn")
                 page.wait_for_function("ids => JSON.stringify(reel().map(c=>c.id)) === JSON.stringify(ids)", arg=order_before)
                 check("undo restored reel order", True)
-            page.click(f'[data-layout="{args.layout}"]')
+            page.select_option("#layout-select", args.layout)
             page.click(f'.block[data-clip="{goal["id"]}"]')
             if args.recap:
                 page.click('[data-look="recap"]')
