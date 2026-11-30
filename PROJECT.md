@@ -37,13 +37,18 @@ score, because it has no calibrated way to produce one.
 
 ## How a person uses it
 
-1. **Import.** Add videos, drop files, or paste a file or folder path. MP4,
+1. **Import.** **Add videos** opens a small menu: choose files, or paste a
+   file or folder path. Dropping files anywhere on the page works too. MP4,
    MOV, M4V, MKV and WebM, including iPhone HEVC and portrait video.
 2. **Trim the match** (optional). Set kick-off, halftime and full time from
    the playhead. Everything outside is ignored and greyed out.
 3. **Review.** Walk suggestions with `J` / `L`, keep with `K`, skip with `X`.
    Drag a clip's edges, or press **⟵ 5s earlier** to catch the buildup.
-   Press `N` to add a clip detection missed.
+   **+ Clip** adds a clip detection missed and asks what it is: Goal, Save,
+   Near miss, Chance, Tackle, or No tag. A tagged one is saved as your call
+   (inside an existing clip, that clip gets the call). `N` adds an untagged
+   one, `G` a goal. The reel's **+** opens the same menu. Selecting a clip no
+   longer opens the measurement note; **Why?** on the clip does.
 4. **Tag** as you watch: `1` goal, `2` save, `3` near miss, `4` chance,
    `5` tackle, `0` not a highlight. **Re-tune** adjusts the
    detector for that recording only and re-ranks suggestions.
@@ -58,7 +63,14 @@ score, because it has no calibrated way to produce one.
    (`GOAL · 47'`), fades between clips, and an end card. **Titles** edits
    them. **Write** drafts the words (offline from tags and detection, or
    optionally Claude, OpenAI or Gemini). **Cut** is the footage on its own.
-7. **Export.** Shape auto, 16:9, 9:16 or 1:1, pinned under the reel. **Export**.
+7. **Export.** Shape auto, 16:9, 9:16 or 1:1, pinned under the reel. One
+   button does it all: **Export** shows its progress while rendering, the
+   file downloads by itself when done, and the button then reads
+   **Download 3m 18s** until the clips, style, shape or recap change, when it
+   becomes **Export** again.
+
+The transport has a volume slider and a mute button (`M`). The level and
+mute are remembered in this browser.
 
 ### Keyboard
 
@@ -67,7 +79,7 @@ score, because it has no calibrated way to produce one.
 | `Space` | play / pause |
 | `J` / `L` | previous / next clip |
 | `K` / `X` | keep / skip |
-| `N` | new clip at the playhead |
+| `N` | new untagged clip at the playhead |
 | `1`–`5`, `0` | tag goal, save, near miss, chance, tackle; not a highlight |
 | `[` / `]` | set start / end at the playhead |
 | `Shift+←` / `Shift+→` | start 5 s earlier / end 5 s later |
@@ -75,6 +87,8 @@ score, because it has no calibrated way to produce one.
 | `,` / `.` | one frame back / forward |
 | `<` / `>` | slower / faster (0.5× to 4×) |
 | `+` / `-` | zoom the timeline |
+| `G` | goal at the playhead (adds a clip if needed) |
+| `M` | mute / unmute |
 | `D` | live detection overlay |
 | `Ctrl/⌘ Z` | undo |
 
@@ -90,16 +104,32 @@ In the recap dialog, **Write** fills in the title, captions and end card.
 - **Claude or OpenAI** write it from the login already on this machine.
   Claude uses a Claude Code sign-in (`claude auth login`). OpenAI uses a
   Codex sign-in with ChatGPT (`codex login`) and that login's model when the
-  model field is left blank. Paste a key, or set `ANTHROPIC_API_KEY` or
-  `OPENAI_API_KEY`, to use the API instead. The API path needs
-  `uv sync --extra ai`.
-- **Gemini** writes it from a pasted key or `GEMINI_API_KEY` /
+  model field is left blank. A key pasted in **Settings**, or
+  `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, selects the API instead. The API
+  path needs `uv sync --extra ai`.
+- **Gemini** writes it from a key pasted in **Settings** or `GEMINI_API_KEY` /
   `GOOGLE_API_KEY`, after `uv sync --extra ai`.
 
-Only text is sent (team names, score, minutes, tags and detector notes),
-never footage or file names. A login token and a pasted key stay in memory
-until quit and are never saved in the project. Nothing changes until
+If the chosen provider isn't set up, the dialog says so and links to
+Settings. Only text is sent (team names, score, minutes, tags and detector
+notes), never footage or file names. A login token and a pasted key stay in
+memory until quit and are never saved in the project. Nothing changes until
 **Save recap**.
+
+### Settings
+
+**Settings** (top right; a green dot means an AI is ready) holds:
+
+- **AI sign-ins**: Claude, ChatGPT and Gemini, each with its state (signed in
+  with your login, using a pasted key, using an environment variable, or not
+  set up). **Sign in with Claude** / **Sign in with ChatGPT** starts
+  `claude auth login` or `codex login` in the background; it opens the
+  browser, and the row turns green when the login lands (checked every few
+  seconds for two minutes, or **Check again**). If the CLI isn't installed it
+  says which command to run. A key field per provider holds a key in memory
+  for this session (**Forget key** drops it).
+- **Player detector** and **AI review** (below).
+- **New project** (click twice).
 
 ### Editing with Claude or ChatGPT
 
@@ -107,7 +137,7 @@ Under the preview, pick **Claude** or **ChatGPT** and say what to change:
 trim a clip, move or lengthen the hold, drop a clip, keep a suggestion, or
 switch to Cinema or Hype. A green underline means that login is already on
 this machine. The same sign-in as the captions is used, and a key pasted in
-the recap dialog is used instead.
+Settings is used instead.
 
 The model sees the clip list (times, tags, the detector's note, and where
 the hold is). It does not see footage, frames, or file names. The reply is
@@ -121,10 +151,12 @@ that login cannot call. Character limits: title 64, caption 60, end card 64.
 
 ### Optional local extras
 
-**Analysis** can download a small player detector (YOLOX-S or RF-DETR Nano,
+**Settings** can download a small player detector (YOLOX-S or RF-DETR Nano,
 one click) or turn on AI review by a vision model run locally with
 [Ollama](https://ollama.com). Both stay on the machine. For a fixed camera,
-**Mark goals** so movement in each goal mouth counts as evidence too.
+**Mark goals** so movement in each goal mouth counts as evidence too. With a
+detector on and a goal marked, the app also follows the ball into that goal
+(see **Ball into the goal**).
 
 ---
 
@@ -167,7 +199,7 @@ watch_the_goal/          the package
   chat.py                Claude or ChatGPT edits the reel from a text list of clips
   recap.py               PNG title, scoreboard, caption, end-card artwork
   export.py              per-clip normalise, optional directed render, recap overlays, concat to MP4
-  vision/                person detectors, player evidence, model downloads
+  vision/                person detectors, player evidence, ball into goal, model downloads
   static/                index.html, app.js, style.css
 tests/                   pytest; fixtures are tiny videos built with FFmpeg
 scripts/                 demo render, eval, labelling, Playwright e2e
@@ -355,7 +387,8 @@ goal boxes decodes again and clears learned tuning. Calls stay.
 ### Player evidence (optional)
 
 `vision/detectors.py` behind one interface, CPU, OpenCV DNN, COCO person
-class only:
+class for players (and the COCO sports-ball class from the same network for
+the ball, below):
 
 - **YOLOX-S** (OpenCV Zoo), 640×640
 - **RF-DETR Nano**, 384×384
@@ -373,6 +406,23 @@ spread over the file to learn what is usual.
 - **Lens blocked**: a person taller than 35% of the frame covering at least
   30% of a goal box. "Motion near the marked goal" is withdrawn; a moment
   with nothing else is dropped.
+
+**Ball into the goal** (`vision/ball.py`), only with a detector on and a
+goal marked, and only for candidates with motion in a goal mouth. In a wide
+shot the ball is a few pixels across and the whole frame misses it, so the
+detector looks for the ball in a crop around the goal named in the moment's
+reason (the goal box widened by its own size on every side), 8 frames a
+second from 2.5 s before to 1.5 s after the moment. Detections are linked
+into tracks (nearest neighbour, at most 0.6 frame widths a second, gaps up
+to 1.2 s). The ball in play is the moving track the detector was surest of.
+It counts as **ball went into the <goal>** when it is seen clearly outside
+the box, then inside, and in the next 1.5 s inside at least as often as
+outside (vanishing into the net is fine), and the box was empty before the
+approach (a ball still in the net from the last goal is not a new one). Not
+when the lens is blocked. That adds 2.5 to the strength, tags the
+suggestion **goal** (unless AI review calls it a save or a near miss), and
+moves the clip's moment to when the ball went in, keeping 6 s before and the
+reaction after.
 
 ByteTrack was evaluated and not added. Counts at 1 fps do not need
 identities. The app uses 1×1 tiles (no tiling): crowding near a goal and
@@ -442,13 +492,22 @@ cue on two Veo matches moved labelled highlights up and, on a quiet night
 match, found many more attacks that ended in a stoppage (a mix of shots and
 ordinary build-up).
 
+Ball into the goal, on the synthetic match with both goals marked
+(`scripts/eval_highlights.py --ball on,off`): goals tagged **goal** went
+from 0/3 to 2/3 with YOLOX and with RF-DETR Nano, with no false goal tags;
+goals found stayed 3/3; each tagged goal's moment is within 0.5–1.0 s of the
+labelled finish. Detector time went from 1.3 to 3.7 s per minute of footage
+(YOLOX) and 1.7 to 4.9 (RF-DETR). Whole-frame ball detection found the
+7 px synthetic ball in about 1 frame in 5; the goal crop is what makes it
+work. Real footage is not measured yet.
+
 Tried and dropped (2026-11): restart frames for the AI, soccer cues in the
 main prompt, treating a celebration "no" as evidence, referee whistles,
 portrait auto-crop that follows play. Details in `docs/DETECTION.md` §7.
 
 Open improvements, in the doc's order of payoff: tell cheering from talking;
 ignore people near the camera without a detector; tile only around marked
-goals for distant players; ball and net cues; restart detection; camera-motion
+goals for distant players; net cues, and ball tracking without a marked goal; restart detection; camera-motion
 compensation for handheld clips; fit thresholds from labelled matches
 (`scripts/eval_detection.py`).
 
@@ -506,7 +565,7 @@ responses support HTTP Range so `<video>` can seek.
 | Path | Returns |
 | --- | --- |
 | `/`, `/index.html`, `/static/…` | UI |
-| `/api/state` | full project snapshot plus `can_undo`, active `jobs`, `workspace`, `writers` |
+| `/api/state` | full project snapshot plus `can_undo`, active `jobs`, `workspace`, `writers` (per provider: `ready`, `via`, `pasted`, `login_command`), `reel_signature` |
 | `/api/jobs/<id>` | one job |
 | `/media/<source_id>` | preview proxy or the original file |
 | `/api/sources/<id>/frame?t=&w=` | JPEG still |
@@ -548,6 +607,9 @@ responses support HTTP Range so `<video>` can seek.
 | `/api/recap` | save template, title, end card, scoreboards, captions |
 | `/api/chat` | `{provider, message}` Claude or ChatGPT edits the reel; applied and saved |
 | `/api/reel/draft` | `{provider, key?, model?}` draft text; does not save |
+| `/api/ai/key` | `{provider, key}` hold an API key in memory for this session; blank forgets it |
+| `/api/ai/login` | `{provider}` start `claude auth login` or `codex login` in the background, or say what to run |
+| `/api/ai/refresh` | check the logins again; returns `writers` |
 | `/api/reel/auto` | `{target}` seconds 1–600, or omit for every suggestion |
 | `/api/order` | `{ids}` reel order |
 | `/api/settings` | layout, style (`none`, `cinematic`, `hype`), detector, ai_review (endpoint must be local) |
@@ -563,6 +625,15 @@ responses support HTTP Range so `<video>` can seek.
 - `/api/clips/<id>`
 - `/api/sources/<id>`
 - `/api/sources/<id>/calls/<call_id>`
+
+The three `/api/ai/*` calls need a JSON body and refuse a request whose
+`Origin` is another site, because one starts a process and one holds a key.
+
+Each export record in `project.json` has a `signature`: a hash of what the
+export read (kept clips in order with trims, framing and plans, style,
+shape, and the recap text when Recap is on). `/api/state` gives the current
+one as `reel_signature`; when they match, the export button offers the
+download.
 
 Jobs (`jobs.py`) are the long operations: analysis, preview proxy, export,
 review, retune, model download. The UI polls `/api/jobs/<id>` and `/api/state`.
@@ -580,12 +651,15 @@ Three columns:
 - **Preview + timeline** — `<video>`, composition canvas (recap framing),
   live overlay, transport,
   zoomable timeline with candidate / kept / skipped clips, evidence ticks,
-  and the user's calls. The measurement note follows the clip you open.
+  and the user's calls. The transport has volume and mute, and **+ Clip**
+  with its call menu. The measurement note opens on **Why?** or after a
+  call, not on every selection.
   Scrub tip shows a frame.
 - **Reel** — a length bar, Fill, and one row per clip: a frame, its tag
   and its time. Drag to reorder. Move and remove appear when the pointer
-  is   on a row. Cut and Recap stay at the top. Style, shape, the Claude and
-  ChatGPT chat, export and one Download button stay pinned at the bottom.
+  is on a row. Cut and Recap stay at the top. Style, shape, the Claude and
+  ChatGPT chat and one Export button (progress, then Download) stay pinned
+  at the bottom.
   Suggestions and the walkthrough (saved as `feedback.md`)
   sit under the list. Slow, Hold, Zoom and Title are on the open clip,
   not on every row. Trimming a clip moves the freeze onto the finish
@@ -632,7 +706,7 @@ or pull request makes this briefing wrong.
 | `scripts/make_demo.py` | synthetic match and phone clips, fixed seed |
 | `scripts/demo_reel.py` | export a reel from the four demo files |
 | `scripts/eval_detection.py` | score detection against labelled goal times |
-| `scripts/eval_highlights.py` | goals, buildup, false suggestions, time, per detector, with and without AI review |
+| `scripts/eval_highlights.py` | goals, buildup, false suggestions, goal tags, anchor error, time, per detector, ball tracking on/off (`--ball on,off`), with and without AI review |
 | `scripts/label_people.py`, `scripts/bench_detectors.py` | person-detector recall, false positives, speed |
 | `scripts/eval_tracking.py` | ByteTrack vs no tracking, throwaway environment |
 | `scripts/e2e_ui.py` | Playwright through the real UI |
@@ -671,7 +745,8 @@ the same form so the commit on main links back. See `AGENTS.md`.
 ## Known limitations
 
 - Suggestions come from sound and motion. The optional detector finds people,
-  not the ball. Quiet goals are easy to miss. Indoor domes and people walking
+  and the ball only near a marked goal (ball into the goal is measured on
+  synthetic footage only, 2 of 3 goals). Quiet goals are easy to miss. Indoor domes and people walking
   past the lens cause false alarms.
 - AI review is slow (about a minute per suggestion) and often wrong on distant
   footage. Treat it as a second opinion. When it sees a celebration it marks
@@ -715,12 +790,26 @@ optional YOLOX / RF-DETR and Ollama review.
 - Each suggestion is tagged from its evidence: shot, chance, buildup, and
   goal only when AI review sees a celebration. A foul or an assist is not
   guessed.
-- The measurement note follows the clip on screen. Its title and the crowd,
-  goal and rank lines are for that clip.
+- The measurement note is for the clip on screen. It opens on **Why?** or
+  after a call, not every time a clip is selected.
 - Cinematic and Hype edit plans: slow motion, freeze, short zoom and a tag
   title, each with a reason. They start unchecked. Style None keeps the previous export path.
   Tagging updates the title immediately. The reel shows source length and
   rendered length. See `docs/DIRECTOR.md`.
+- Volume slider and mute (`M`) in the transport, remembered in the browser.
+- **+ Clip** (and the reel's **+**) asks what the clip is: Goal, Save, Near
+  miss, Chance, Tackle or No tag. A tagged clip is a call. The separate Goal
+  button is gone (`G` still marks a goal).
+- Ball into the goal: with a detector and a marked goal, the ball is followed
+  in a crop around that goal; a ball that goes in and stays tags the
+  suggestion **goal** and anchors the clip there. 2 of 3 synthetic goals,
+  no false goal tags, detector time about 2.5× with a goal marked.
+- Top bar is **Add videos** (files or a path) and **Settings**. Settings
+  holds AI sign-ins (start the Claude or ChatGPT login, paste or forget a
+  key), the detector, AI review and New project. The recap dialog no longer
+  has a key field.
+- Export and Download are one button that shows progress, downloads when
+  done, and turns back into Export when the reel changes.
 
 ---
 

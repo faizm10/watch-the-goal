@@ -233,28 +233,24 @@ function openRecap() {
 }
 
 // Drafting the words. "tags and detection" needs nothing; a provider gets only the text
-// facts (teams, score, minutes, tags, detector notes) and a key that stays on this machine.
+// facts (teams, score, minutes, tags, detector notes). Sign-ins and keys live in Settings.
 function writerChanged() {
   const w = (data.writers || []).find(x => x.id === $("writer-provider").value) || { id: "detection" };
   const ai = w.id !== "detection";
-  $("writer-key-row").hidden = $("writer-model-row").hidden = !ai;
+  $("writer-model-row").hidden = !ai;
   $("writer-model").placeholder = w.model || "";
-  const signedIn = w.via === "subscription";
-  $("writer-key").placeholder = signedIn
-    ? "Using your login · paste a key to use the API instead"
-    : (w.ready ? "Key already set · paste to replace" : "Paste a key");
+  const note = $("writer-note");
   if (!ai) {
-    $("writer-note").textContent = "Fills the lines from your tags (GOAL, Big save…), the detector's reasons and match minutes. Nothing leaves this machine.";
+    note.textContent = "Fills the lines from your tags (GOAL, Big save…), the detector's reasons and match minutes. Nothing leaves this machine.";
     return;
   }
   const sent = "Sends only text: team names, score, match minutes, your tags and the detector's notes. Never footage or file names.";
-  if (signedIn) {
-    $("writer-note").textContent = `Uses your ${w.login} login. ${sent} Paste a key only to use the API instead.`;
+  if (w.ready) {
+    const how = w.via === "subscription" ? `your ${w.login} login` : "your API key";
+    note.textContent = `Uses ${how}. ${sent}`;
     return;
   }
-  const sign = w.login === "Claude" ? " Or sign in with claude auth login."
-    : w.login === "ChatGPT" ? " Or sign in with codex login." : "";
-  $("writer-note").textContent = `${sent} The key stays in this app's memory until you quit${w.env ? `, or set ${w.env} before starting it` : ""}.${sign}`;
+  note.innerHTML = `${esc(w.label)} isn't set up yet. <button type="button" class="btn small" data-open-settings>Sign in or add a key</button>`;
 }
 
 async function writeRecap() {
@@ -263,10 +259,7 @@ async function writeRecap() {
   btn.textContent = "Writing…";
   try {
     const out = await api("POST", "/api/reel/draft", {
-      provider: $("writer-provider").value, key: $("writer-key").value, model: $("writer-model").value });
-    $("writer-key").value = "";
-    await refresh(true); // the key now counts as set
-    writerChanged();
+      provider: $("writer-provider").value, model: $("writer-model").value });
     if (out.title) $("recap-title").value = out.title;
     if (out.end) $("recap-end").value = out.end;
     for (const row of $("recap-captions").querySelectorAll("[data-clip]")) {

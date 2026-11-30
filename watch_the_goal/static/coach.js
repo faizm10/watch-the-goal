@@ -104,25 +104,6 @@ async function removeCall(sid, callId) {
 
 let explainToken = 0;
 
-function clipNoteTitle(c) {
-  const t = eventTime(c) ?? (c.start + c.end) / 2;
-  const when = fmt(t, false);
-  const call = callFor(c);
-  if (call) return `Your call: ${CALL_TEXT[call.label]} at ${when}`;
-  const tags = suggestTags(c);
-  if (tags.length) {
-    const names = tags.map((tag) => tag.charAt(0).toUpperCase() + tag.slice(1));
-    return `${names.join(" · ")} at ${when}`;
-  }
-  return `This clip at ${when}`;
-}
-
-function noteForClip(c) {
-  if (!c || !$("coach-note")) return;
-  const t = eventTime(c) ?? (c.start + c.end) / 2;
-  explainAt(c.source_id, t, callFor(c)?.label, clipNoteTitle(c));
-}
-
 async function explainAt(sid, t, label, title) {
   const token = ++explainToken;
   try {
@@ -441,7 +422,6 @@ function renderHud() {
 function wireCoach() {
   $("live-btn").setAttribute("aria-pressed", String(live.on));
   $("live-btn").addEventListener("click", () => setLive(!live.on));
-  $("missed-btn").addEventListener("click", goalHere);
   $("coach-note").addEventListener("click", (e) => {
     const act = e.target.closest("[data-act]")?.dataset.act;
     if (act === "close-note") $("coach-note").hidden = true;

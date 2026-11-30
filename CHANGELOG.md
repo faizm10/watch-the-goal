@@ -7,6 +7,27 @@ All notable changes to Watch the Goal are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Ball into the goal. With a player detector on and a goal marked, the app
+  follows the ball in a crop around that goal. A ball that goes in and stays
+  tags the suggestion **goal** and moves its moment to when it went in. On the
+  synthetic match: 2 of 3 goals tagged, no false goal tags, detector time
+  about 2.5× with a goal marked. Not measured on real footage yet.
+- Volume slider and mute (`M`) in the transport, remembered in the browser.
+- **+ Clip** and the reel's **+** ask what the clip is (Goal, Save, Near miss,
+  Chance, Tackle, or No tag); a tagged clip is saved as your call.
+- **Settings → AI sign-ins**: start the Claude or ChatGPT login from the app,
+  or paste or forget an API key for the session.
+
+### Changed
+- The top bar is **Add videos** (choose files or paste a path) and
+  **Settings** (AI sign-ins, detector, AI review, New project).
+- Export and Download are one button: it shows the progress, downloads the
+  reel when done, and turns back into Export when the reel changes.
+- Selecting a clip no longer opens the measurement note; **Why?** does.
+- The separate Goal button is folded into **+ Clip** (`G` still works), and
+  the recap dialog's key field moved to Settings.
+
+### Added
 - Cinematic and Hype styles. Each clip gets an edit plan from its finish,
   goal box and tag: slow motion, a freeze frame, a short zoom and a title
   such as `GOAL · 47'`. Effects say why, and an effect you change is kept.

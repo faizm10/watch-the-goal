@@ -143,7 +143,7 @@ function render() {
   const has = data.sources.length > 0;
   $("player-empty").hidden = has;
   $("new-clip-btn").disabled = !sel.sourceId;
-  $("missed-btn").disabled = !loaded.sourceId;
+  $("settings-dot").hidden = !(data.writers || []).some((w) => w.id !== "detection" && w.ready);
   $("drop-hint").hidden = data.sources.length > 2;
   $("undo-btn").disabled = !data.can_undo;
   $("template-select").value = data.settings.template || "plain";
@@ -492,8 +492,6 @@ function renderReel() {
     }).join("")
     : `<li class="reel-empty">Nothing kept yet.</li>`;
   if (focusId) $("reel-list").querySelector(`[data-clip="${focusId}"] [data-move="${moveFocus.dataset.move}"]`)?.focus({preventScroll: true});
-  const exporting = data.jobs.some((j) => j.kind === "export" && j.status === "running");
-  $("export-btn").disabled = !items.length || exporting;
   $("preview-reel-btn").disabled = !items.length;
   renderSuggestions();
   $("reel-add-btn").disabled = !sel.sourceId;
@@ -609,22 +607,54 @@ function removeFromReel(id) {
   toast("Removed from the reel. It's back in Suggestions.");
 }
 
-function renderExports() {
+// One button for the whole export: Export → its progress → Download, and back
+// to Export when anything the export reads (clips, look, shape, recap) changes.
+function exportState() {
   const job = data.jobs.find((j) => j.kind === "export" && (j.status === "running" || j.id === watchedExportJob));
-  const st = $("export-status");
-  if (job && job.status === "running") {
-    st.innerHTML = `<div>${esc(job.message)} · ${Math.round(job.progress * 100)}%</div><div class="progress"><i style="width:${job.progress * 100}%"></i></div>`;
-  } else if (job && job.status === "error") {
-    st.innerHTML = `<div class="err">${esc(job.error)}</div>`;
-  } else {
-    st.innerHTML = "";
-  }
   const latest = data.exports[0];
-  const html = latest
-    ? `<a class="btn primary" href="/exports/${encodeURIComponent(latest.name)}" download>Download ${fmtDur(latest.duration)}</a>`
-    : "";
-  const box = $("exports");
-  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  const current = latest && latest.signature && latest.signature === data.reel_signature ? latest : null;
+  return { job, current };
+}
+
+function renderExports() {
+  const { job, current } = exportState();
+  const btn = $("export-btn");
+  const running = job && job.status === "running";
+  let label, kind, help;
+  if (running) {
+    label = `Exporting… ${Math.round(job.progress * 100)}%`;
+    kind = "busy";
+    help = "Rendering the reel. The download starts by itself when it's done.";
+  } else if (current) {
+    label = `Download ${fmtDur(current.duration)}`;
+    kind = "ready";
+    help = `Download the reel you just exported (${current.width}×${current.height}). Change anything and this turns back into Export.`;
+  } else {
+    label = "Export";
+    kind = "";
+    help = reel().length ? "Render the kept clips as one MP4, then download it." : "Keep a clip to enable export.";
+  }
+  const html = `<span>${esc(label)}</span>`;
+  if (btn.dataset.html !== html) { btn.innerHTML = html; btn.dataset.html = html; }
+  btn.classList.toggle("busy", kind === "busy");
+  btn.classList.toggle("ready", kind === "ready");
+  btn.style.setProperty("--p", running ? String(job.progress) : "0");
+  btn.disabled = running || (!current && !reel().length);
+  btn.setAttribute("aria-busy", String(!!running));
+  btn.dataset.help = help;
+  const st = $("export-status");
+  const status = running ? `<div class="muted">${esc(job.message)}</div>`
+    : job && job.status === "error" ? `<div class="err">${esc(job.error)}</div>` : "";
+  if (st.dataset.html !== status) { st.innerHTML = status; st.dataset.html = status; }
+}
+
+function downloadExport(name) {
+  const a = document.createElement("a");
+  a.href = `/exports/${encodeURIComponent(name)}`;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
 }
 
 // ---------------------------------------------------------------------------
@@ -694,7 +724,6 @@ function playReelAt(index) {
   $("transport-note").textContent = `Reel preview · clip ${index + 1} of ${ids.length}`;
   sel.clipId = c.id; sel.sourceId = c.source_id;
   render();
-  noteForClip(c);
   playRange(c.source_id, c.start, c.end);
 }
 
@@ -754,10 +783,10 @@ function selectClip(id, { play = false } = {}) {
   if (!c) return;
   stopAt = null;
   player.pause();
+  if (sel.clipId !== id) $("coach-note").hidden = true; // a note about another clip would be stale
   sel.clipId = id;
   sel.sourceId = c.source_id;
   render();
-  noteForClip(c);
   if (play) playRange(c.source_id, c.start, c.end);
   else seek(c.source_id, c.anchor != null ? Math.max(c.start, c.anchor - 3) : c.start);
 }
@@ -834,6 +863,97 @@ async function newClipHere() {
     selectClip(clip.id);
     toast("Clip added to the reel. Drag its edges to adjust.");
   } catch (e) { toast(e.message, true); }
+}
+
+// ---------------------------------------------------------------------------
+// Menus: Add videos, and + Clip (which says what the clip is)
+
+let openMenu = null; // { id, opener }
+
+function closeMenus() {
+  if (!openMenu) return;
+  $(openMenu.id).hidden = true;
+  openMenu.opener?.setAttribute("aria-expanded", "false");
+  openMenu = null;
+}
+
+function toggleMenu(id, opener, focus) {
+  const wasOpen = openMenu?.id === id && openMenu.opener === opener;
+  closeMenus();
+  if (wasOpen) return;
+  const menu = $(id);
+  if (opener.closest(".pop-wrap")) {
+    opener.parentElement.append(menu); // its usual place, under (or above) its own button
+    menu.removeAttribute("style");
+  } else {
+    // The reel's + sits in another panel: float the same menu under it.
+    document.body.append(menu);
+    const r = opener.getBoundingClientRect();
+    Object.assign(menu.style, { position: "fixed", top: `${r.bottom + 6}px`, bottom: "auto", right: "auto",
+      left: `${Math.max(8, Math.min(r.left, innerWidth - 208))}px` });
+  }
+  menu.hidden = false;
+  opener.setAttribute("aria-expanded", "true");
+  openMenu = { id, opener };
+  focus?.();
+}
+
+function openClipMenu(opener) {
+  if (opener.disabled) return;
+  const items = CALLS.filter(([k]) => k !== "other").map(([k, label, key]) =>
+    `<button type="button" role="menuitem" data-add-as="${k}" data-call="${k}"><i class="sw"></i>${label}<kbd>${k === "goal" ? "G" : key}</kbd></button>`);
+  items.push(`<hr><button type="button" role="menuitem" data-add-as=""><i class="sw"></i>No tag<kbd>N</kbd></button>`);
+  $("clip-menu").innerHTML = items.join("");
+  // Above the transport there is room; under the reel's + there is too.
+  $("clip-menu").classList.toggle("up", opener.id === "new-clip-btn");
+  toggleMenu("clip-menu", opener, () => $("clip-menu").querySelector("[role=menuitem]").focus());
+}
+
+// A clip at the playhead, tagged as what it is. A tagged one is a call, so
+// Re-tune learns from it; inside an existing clip, that clip gets the call.
+function addClipAs(label) {
+  if (!label) return newClipHere();
+  const sid = sel.sourceId || loaded.sourceId;
+  if (!sid) return;
+  stopReel();
+  const t = loaded.sourceId === sid ? player.currentTime : 0;
+  makeCall(sid, label, { t, select: true });
+}
+
+// ---------------------------------------------------------------------------
+// Volume, remembered on this browser
+
+function setupVolume() {
+  try {
+    const v = parseFloat(localStorage.getItem("wtg-volume"));
+    if (v >= 0 && v <= 1) player.volume = v;
+    player.muted = localStorage.getItem("wtg-muted") === "1";
+  } catch { /* private mode: full volume */ }
+  const paint = () => {
+    const silent = player.muted || player.volume === 0;
+    $("volume").value = player.muted ? 0 : player.volume;
+    $("mute-btn").setAttribute("aria-pressed", String(silent));
+    $("mute-btn").setAttribute("aria-label", silent ? "Unmute" : "Mute");
+  };
+  $("volume").addEventListener("input", (e) => {
+    const v = Number(e.target.value);
+    player.volume = v;
+    player.muted = v === 0;
+  });
+  $("mute-btn").addEventListener("click", () => {
+    if (player.muted || player.volume === 0) {
+      player.muted = false;
+      if (player.volume === 0) player.volume = 0.5;
+    } else player.muted = true;
+  });
+  player.addEventListener("volumechange", () => {
+    paint();
+    try {
+      localStorage.setItem("wtg-volume", String(player.volume));
+      localStorage.setItem("wtg-muted", player.muted ? "1" : "0");
+    } catch { /* not remembered */ }
+  });
+  paint();
 }
 
 async function moveInReel(id, dir) {
@@ -1051,8 +1171,10 @@ function watchExport() {
   const job = data.jobs.find((j) => j.id === watchedExportJob);
   if (!job || job.status === "running" || exportNotified === job.id) return;
   exportNotified = job.id;
-  if (job.status === "done") toast(`Reel ready: ${fmtDur(job.result.duration)}, ${job.result.width}×${job.result.height}. Play it on the right.`);
-  else toast(job.error, true);
+  if (job.status === "done") {
+    downloadExport(job.result.name);
+    toast(`Reel ready: ${fmtDur(job.result.duration)}, ${job.result.width}×${job.result.height}. Downloading it now.`);
+  } else toast(job.error, true);
 }
 
 // ---------------------------------------------------------------------------
@@ -1071,7 +1193,9 @@ async function openSettings() {
   $("review-endpoint").value = rv.endpoint || "http://127.0.0.1:11434";
   $("review-max").value = rv.max_candidates || 6;
   $("review-status").textContent = "";
-  $("settings-dialog").showModal();
+  $("ai-status").textContent = "";
+  renderAiRows();
+  if (!$("settings-dialog").open) $("settings-dialog").showModal();
   try { modelInfo = (await api("GET", "/api/models")).models; } catch { modelInfo = []; }
   renderModelStatus();
 }
@@ -1086,6 +1210,87 @@ function renderModelStatus() {
   el.innerHTML = m.downloaded
     ? `Model ready (${esc(m.license)}, ${esc(m.source)}).`
     : `Not downloaded yet (${(m.size / 1e6).toFixed(0)} MB, ${esc(m.license)}). <button type="button" class="btn small" id="model-download">Download</button>`;
+}
+
+// ---------------------------------------------------------------------------
+// AI sign-ins (Settings). Logins belong to Claude Code and Codex; keys stay in memory.
+
+const AI_MARK = {
+  claude: () => document.querySelector('[data-chat="claude"] .mark')?.outerHTML || "",
+  openai: () => document.querySelector('[data-chat="openai"] .mark')?.outerHTML || "",
+  gemini: () => "",
+};
+
+function aiState(w) {
+  if (w.via === "subscription") return [`Signed in with your ${w.login} login`, true];
+  if (w.via === "key" && w.pasted) return ["Using the key you pasted", true];
+  if (w.via === "key") return [`Using ${w.env}`, true];
+  return ["Not set up", false];
+}
+
+function renderAiRows() {
+  const rows = (data.writers || []).filter((w) => w.id !== "detection");
+  $("ai-rows").innerHTML = rows.map((w) => {
+    const [state, ok] = aiState(w);
+    const name = w.login || w.label;
+    const signIn = w.login_command && w.via !== "subscription"
+      ? `<button type="button" class="btn small primary" data-ai-login="${w.id}">Sign in with ${esc(w.login)}</button>` : "";
+    const forget = w.pasted ? `<button type="button" class="btn small ghost" data-ai-forget="${w.id}">Forget key</button>` : "";
+    return `<div class="ai-row" data-ai="${w.id}">
+      <span class="ai-name">${AI_MARK[w.id]?.() || ""}${esc(name)}</span>
+      <span class="state ${ok ? "ok" : ""}">${esc(state)}</span>
+      <div class="acts">${signIn}
+        <input type="password" autocomplete="off" spellcheck="false" placeholder="${w.login ? "…or paste" : "Paste"} a ${esc(w.label)} API key" aria-label="${esc(w.label)} API key" data-ai-key="${w.id}">
+        <button type="button" class="btn small" data-ai-use="${w.id}">Use key</button>${forget}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+async function aiAction(e) {
+  const t = e.target.closest("[data-ai-login], [data-ai-use], [data-ai-forget]");
+  if (!t) return;
+  const status = $("ai-status");
+  try {
+    if (t.dataset.aiLogin) {
+      t.disabled = true;
+      const res = await api("POST", "/api/ai/login", { provider: t.dataset.aiLogin });
+      status.textContent = res.message;
+      if (res.started) pollLogin(t.dataset.aiLogin);
+      t.disabled = false;
+      return;
+    }
+    const provider = t.dataset.aiUse || t.dataset.aiForget;
+    const input = $("ai-rows").querySelector(`[data-ai-key="${provider}"]`);
+    const key = t.dataset.aiUse ? input.value.trim() : "";
+    if (t.dataset.aiUse && !key) { input.focus(); status.textContent = "Paste a key first."; return; }
+    const res = await api("POST", "/api/ai/key", { provider, key });
+    data.writers = res.writers;
+    status.textContent = key ? "Key set for this session." : "Key forgotten.";
+    renderAiRows();
+    render();
+  } catch (er) { status.textContent = er.message; t.disabled = false; }
+}
+
+// After starting a sign-in, ask again every few seconds for two minutes.
+let loginPoll = null;
+function pollLogin(provider) {
+  clearInterval(loginPoll);
+  const until = Date.now() + 120000;
+  loginPoll = setInterval(async () => {
+    try {
+      const res = await api("POST", "/api/ai/refresh", {});
+      data.writers = res.writers;
+      const w = res.writers.find((x) => x.id === provider);
+      if ($("settings-dialog").open) renderAiRows();
+      render();
+      if (w?.via === "subscription") {
+        clearInterval(loginPoll);
+        $("ai-status").textContent = `Signed in with ${w.login}.`;
+      }
+    } catch { /* try again next tick */ }
+    if (Date.now() > until) clearInterval(loginPoll);
+  }, 4000);
 }
 
 async function saveSettings() {
@@ -1186,6 +1391,23 @@ function wire() {
     if (e.target.id === "crop-position") patchClip(sel.clipId, { crop: Number(e.target.value) / 100 });
   });
   $("settings-btn").addEventListener("click", openSettings);
+  $("ai-rows").addEventListener("click", aiAction);
+  $("ai-rows").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !e.target.matches("[data-ai-key]")) return;
+    e.preventDefault(); // don't submit (close) the dialog
+    $("ai-rows").querySelector(`[data-ai-use="${e.target.dataset.aiKey}"]`).click();
+  });
+  $("ai-refresh").addEventListener("click", async () => {
+    try {
+      $("ai-status").textContent = "Checking…";
+      data.writers = (await api("POST", "/api/ai/refresh", {})).writers;
+      renderAiRows();
+      render();
+      $("ai-status").textContent = "";
+    } catch (er) { $("ai-status").textContent = er.message; }
+  });
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-open-settings]")) openSettings(); });
+  $("settings-dialog").addEventListener("close", () => { if ($("recap-dialog").open) writerChanged(); });
   $("settings-save").addEventListener("click", saveSettings);
   $("detector-select").addEventListener("change", renderModelStatus);
   $("model-status").addEventListener("click", async (e) => {
@@ -1234,8 +1456,29 @@ function wire() {
       if (c) playRange(c.source_id, c.start, c.end);
     } else answerWalk(act);
   });
-  $("file-input").addEventListener("change", (e) => { importFiles(e.target.files); e.target.value = ""; });
-  $("path-form").addEventListener("submit", (e) => { e.preventDefault(); importPaths($("path-input").value); });
+  $("file-input").addEventListener("change", (e) => { closeMenus(); importFiles(e.target.files); e.target.value = ""; });
+  $("path-form").addEventListener("submit", (e) => { e.preventDefault(); closeMenus(); importPaths($("path-input").value); });
+  $("import-btn").addEventListener("click", () => toggleMenu("import-menu", $("import-btn"), () => $("path-input").focus()));
+  $("new-clip-btn").addEventListener("click", () => openClipMenu($("new-clip-btn")));
+  $("reel-add-btn").addEventListener("click", () => openClipMenu($("reel-add-btn")));
+  $("clip-menu").addEventListener("click", (e) => {
+    const item = e.target.closest("[data-add-as]");
+    if (!item) return;
+    closeMenus();
+    addClipAs(item.dataset.addAs);
+  });
+  $("clip-menu").addEventListener("keydown", (e) => {
+    const items = [...$("clip-menu").querySelectorAll("[role=menuitem]")];
+    const i = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+    }
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (!e.target.closest(".pop-wrap, .pop, #reel-add-btn")) closeMenus();
+  });
+  setupVolume();
   $("reset-btn").addEventListener("click", async () => {
     const btn = $("reset-btn");
     if (!resetArmed) {
@@ -1248,6 +1491,7 @@ function wire() {
     btn.textContent = "New project";
     stopReel();
     await api("POST", "/api/reset");
+    $("settings-dialog").close();
     player.removeAttribute("src"); player.load();
     loaded = { sourceId: null, preview: null };
     sel.clipId = sel.sourceId = null;
@@ -1379,11 +1623,12 @@ function wire() {
   list.addEventListener("dragend", () => { dragId = null; list.querySelectorAll(".drag-over").forEach((x) => x.classList.remove("drag-over")); });
 
   $("play-btn").addEventListener("click", () => { if (player.paused) player.play().catch(() => {}); else { player.pause(); stopReel(); } });
-  $("new-clip-btn").addEventListener("click", newClipHere);
-  $("export-btn").addEventListener("click", startExport);
+  $("export-btn").addEventListener("click", () => {
+    const { current } = exportState();
+    if (current) downloadExport(current.name); else startExport();
+  });
   $("auto-btn").addEventListener("click", () => autoFill());
   $("add-all-btn").addEventListener("click", () => autoFill("all"));
-  $("reel-add-btn").addEventListener("click", newClipHere);
   $("suggest-list").addEventListener("click", (e) => {
     const li = e.target.closest(".suggest-item");
     if (!li) return;
@@ -1444,6 +1689,12 @@ function wire() {
   });
 
   window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && openMenu) {
+      const opener = openMenu.opener;
+      closeMenus();
+      opener?.focus();
+      return;
+    }
     if (e.target.closest("input, select, textarea, dialog")) return;
     const k = e.key;
     if (e.target.matches(".handle") && (k === "ArrowLeft" || k === "ArrowRight")) {
@@ -1463,6 +1714,7 @@ function wire() {
     else if (k === "n" || k === "N") newClipHere();
     else if (k === "g" || k === "G") goalHere();
     else if (k === "d" || k === "D") setLive(!live.on);
+    else if (k === "m" || k === "M") $("mute-btn").click();
     else if (k === ",") stepFrame(-1);
     else if (k === ".") stepFrame(1);
     else if (k === "<") stepSpeed(-1);

@@ -48,6 +48,14 @@ class Handler(BaseHTTPRequestHandler):
     def send_error_json(self, message: str, status: int = 400) -> None:
         self.send_json({"error": message}, status)
 
+    def require_same_origin(self) -> None:
+        """Refuse a request another site's page could send: these start a login or hold a key."""
+        if self.headers.get_content_type() != "application/json":
+            raise ValueError("Send JSON.")
+        origin = self.headers.get("Origin")
+        if origin and urlparse(origin).netloc != self.headers.get("Host"):
+            raise ValueError("Requests from another site aren't allowed.")
+
     def read_json(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
         if not length:
@@ -114,6 +122,7 @@ class Handler(BaseHTTPRequestHandler):
         data["jobs"] = self.app.jobs.active()
         data["workspace"] = str(self.app.project.workspace)
         data["writers"] = self.app.writers()
+        data["reel_signature"] = self.app.project.reel_signature()
         return data
 
     # ------------------------------------------------------------- routing
@@ -305,6 +314,15 @@ class Handler(BaseHTTPRequestHandler):
                     p.settings.update(template=template, title=title, end_card=end)
                     p.save()
                 return self.send_json({"ok": True})
+            if path in ("/api/ai/key", "/api/ai/login", "/api/ai/refresh"):
+                self.require_same_origin()
+                provider = str(body.get("provider") or "")
+                if path == "/api/ai/key":
+                    return self.send_json({"writers": self.app.set_key(provider, str(body.get("key") or ""))})
+                if path == "/api/ai/login":
+                    return self.send_json(self.app.start_login(provider))
+                writer.forget_subscription()
+                return self.send_json({"writers": self.app.writers()})
             if path == "/api/chat":
                 return self.send_json(self.app.chat(str(body.get("provider") or ""), str(body.get("message") or "")))
             if path == "/api/reel/draft":
