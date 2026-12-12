@@ -153,7 +153,9 @@ function setSpeed(rate) {
 }
 
 function stepSpeed(dir) {
-  const i = SPEEDS.indexOf(player.playbackRate);
+  // The select is the user's speed. A directed clip may be playing slower than that.
+  const current = Number($("speed").value) || 1;
+  const i = SPEEDS.indexOf(current);
   setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, (i < 0 ? 1 : i) + dir))]);
 }
 

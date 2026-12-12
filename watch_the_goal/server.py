@@ -12,17 +12,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import recap, review, signals
+from . import recap, review, signals, writer
 from .app import App
 from .export import SIZES, ExportError
 from .media import MediaError, extract_frame
 from .pipeline import DETECTORS
 from .project import ProjectError
-from .vision.models import ModelUnavailable
 from .vision.framing import pan_from_point
+from .vision.models import ModelUnavailable
 
 STATIC = Path(__file__).parent / "static"
-USER_ERRORS = (MediaError, ExportError, ProjectError, ModelUnavailable, review.ReviewError, ValueError, KeyError)
+USER_ERRORS = (MediaError, ExportError, ProjectError, ModelUnavailable, review.ReviewError,
+               writer.WriterError, ValueError, KeyError)
 MAX_LIVE_FRAME = 8 << 20  # bytes; a 1080p JPEG is well under 1 MB
 
 
@@ -47,6 +48,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_error_json(self, message: str, status: int = 400) -> None:
         self.send_json({"error": message}, status)
+
+    def require_same_origin(self) -> None:
+        """Refuse a request another site's page could send: these start a login or hold a key."""
+        if self.headers.get_content_type() != "application/json":
+            raise ValueError("Send JSON.")
+        origin = self.headers.get("Origin")
+        if origin and urlparse(origin).netloc != self.headers.get("Host"):
+            raise ValueError("Requests from another site aren't allowed.")
 
     def read_json(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
@@ -113,6 +122,8 @@ class Handler(BaseHTTPRequestHandler):
         data["can_undo"] = bool(self.app.project.history)
         data["jobs"] = self.app.jobs.active()
         data["workspace"] = str(self.app.project.workspace)
+        data["writers"] = self.app.writers()
+        data["reel_signature"] = self.app.project.reel_signature()
         return data
 
     # ------------------------------------------------------------- routing
@@ -184,12 +195,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"peaks": peaks})
             if path == "/api/artwork":
                 kind = query["kind"][0]
-                if kind not in ("title", "board", "reel-title"):
-                    raise ValueError("Unknown artwork")
                 text = query["text"][0]
                 if len(text) > 128:
                     raise ValueError("Artwork text is too long")
-                png = recap.artwork(kind, SIZES[query["layout"][0]], text)
+                size = SIZES[query["layout"][0]]
+                if kind == "kinetic":
+                    png = recap.kinetic(text, size, 1.0)
+                elif kind in recap.KINDS:
+                    png = recap.artwork(kind, size, text)
+                else:
+                    raise ValueError("Unknown artwork")
                 self.send_response(200)
                 self.send_header("Content-Type", "image/png")
                 self.send_header("Content-Length", str(len(png)))
@@ -257,6 +272,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"job": self.app.analyze(m.group(1)).to_dict()})
             if m := re.fullmatch(r"/api/sources/(\w+)/review", path):
                 return self.send_json({"job": self.app.review(m.group(1)).to_dict()})
+            if m := re.fullmatch(r"/api/sources/(\w+)/feedback", path):
+                t = body.get("t")
+                return self.send_json(self.app.record_feedback(
+                    m.group(1), str(body.get("identify") or ""),
+                    None if t is None else float(t), body.get("clip_id"), str(body.get("note") or "")))
             if m := re.fullmatch(r"/api/sources/(\w+)/calls", path):
                 t = body.get("t")
                 return self.send_json(self.app.make_call(m.group(1), body.get("label"),
@@ -267,6 +287,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"job": self.app.reset_tuning(m.group(1)).to_dict()})
             if m := re.fullmatch(r"/api/models/([\w-]+)/download", path):
                 return self.send_json({"job": self.app.download_model(m.group(1)).to_dict()})
+            if m := re.fullmatch(r"/api/clips/(\w+)/plan", path):
+                return self.send_json({"clip": p.rebuild_plan(m.group(1))})
             if path == "/api/clips":
                 clip = p.add_manual_clip(body["source_id"], float(body["start"]), float(body["end"]))
                 return self.send_json({"clip": clip})
@@ -278,33 +300,61 @@ class Handler(BaseHTTPRequestHandler):
                 template = body.get("template")
                 if template not in ("recap", "plain", "instagram"):
                     raise ValueError("Unknown template")
-                title = recap.clean_text(body.get("title", ""), 64)
+                title = recap.clean_text(body.get("title", ""), writer.TITLE_LIMIT)
+                end = recap.clean_text(body.get("end", p.settings.get("end_card", "")), writer.END_LIMIT)
                 music = body.get("music", "")
                 if not isinstance(music, str):
                     raise ValueError("Music must be a local audio file path.")
                 if template == "instagram" and music:
-                    track = Path(music).expanduser()
-                    if not track.is_file() or track.suffix.lower() not in {".mp3", ".m4a", ".wav", ".flac", ".aac", ".ogg", ".opus"}:
-                        raise ValueError("Choose a local audio file such as MP3, WAV, or M4A.")
-                    music = str(track.resolve())
+                    try:
+                        track = Path(music).expanduser().resolve(strict=True)
+                        audio_types = {".mp3", ".m4a", ".wav", ".flac", ".aac", ".ogg", ".opus"}
+                        if not track.is_file() or track.suffix.lower() not in audio_types:
+                            raise ValueError
+                    except (ValueError, RuntimeError, OSError):
+                        raise ValueError("Choose a local audio file such as MP3, WAV, or M4A.") from None
+                    music = str(track)
                 with p.lock:
                     updates = [(p.source(sid), {k: recap.clean_text(row.get(k, ""), limit)
                                 for k, limit in (("home", 28), ("away", 28), ("score", 12))})
                                for sid, row in body.get("sources", {}).items()]
+                    captions = [(p.clip(cid), recap.clean_text(text, writer.CAPTION_LIMIT))
+                                for cid, text in body.get("captions", {}).items()]
                     for src, board in updates:
                         src["scoreboard"] = board
-                    p.settings.update(template=template, title=title)
-                    if template == "instagram":
+                    for clip, text in captions:
+                        clip["caption"] = text
+                    p.settings.update(template=template, title=title, end_card=end)
+                    if template == "instagram" and "music" in body:
                         p.settings["music"] = music
                     p.save()
                 return self.send_json({"ok": True})
+            if path in ("/api/ai/key", "/api/ai/login", "/api/ai/refresh"):
+                self.require_same_origin()
+                provider = str(body.get("provider") or "")
+                if path == "/api/ai/key":
+                    return self.send_json({"writers": self.app.set_key(provider, str(body.get("key") or ""))})
+                if path == "/api/ai/login":
+                    return self.send_json(self.app.start_login(provider))
+                writer.forget_subscription()
+                return self.send_json({"writers": self.app.writers()})
+            if path == "/api/chat":
+                return self.send_json(self.app.chat(str(body.get("provider") or ""), str(body.get("message") or "")))
+            if path == "/api/reel/draft":
+                return self.send_json(self.app.draft_text(str(body.get("provider", "detection")),
+                                                          str(body.get("key") or ""), str(body.get("model") or "")))
             if m := re.fullmatch(r"/api/clips/(\w+)/follow", path):
                 with p.lock:
                     clip = p.clip(m.group(1))
                     src = p.source(clip["source_id"])
                     start, end = clip["start"], clip["end"]
                     expected_crop = clip.get("crop"), clip.get("crop_end")
-                pan = pan_from_point(src["path"], start, end, float(body["x"]), float(body["y"]))
+                    if expected_crop[0] is not None:
+                        raise ProjectError("Fit the full shot before choosing a subject.")
+                for value in (body.get("x"), body.get("y")):
+                    if isinstance(value, bool) or not isinstance(value, (float, int)) or not 0 <= value <= 1:
+                        raise ProjectError("Choose a point inside the shot.")
+                pan = pan_from_point(src["path"], start, end, body["x"], body["y"])
                 if pan is None:
                     return self.send_json({"tracked": False})
                 with p.lock:
@@ -321,8 +371,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if path == "/api/reel/instagram":
                 target = body.get("target", 32)
-                if isinstance(target, bool) or not isinstance(target, (int, float)) or not 12 <= target <= 90:
-                    raise ValueError("Instagram Reel target must be between 12 and 90 seconds.")
                 return self.send_json(p.instagram_story(target))
             if path == "/api/reel/auto":
                 target = body.get("target")
@@ -334,6 +382,8 @@ class Handler(BaseHTTPRequestHandler):
                 p.reorder(body.get("ids", []))
                 return self.send_json({"ok": True})
             if path == "/api/settings":
+                if "style" in body:
+                    p.set_style(str(body["style"]))
                 if "layout" in body:
                     p.settings["layout"] = body["layout"]
                 if "detector" in body:
@@ -361,7 +411,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if m := re.fullmatch(r"/api/clips/(\w+)", path):
                 body = self.read_json()
-                allowed = {k: body[k] for k in ("start", "end", "status", "apply_trim", "crop", "crop_end", "expected") if k in body}
+                allowed = {k: body[k] for k in ("start", "end", "status", "apply_trim", "crop", "crop_end", "expected", "effects") if k in body}
                 return self.send_json({"clip": self.app.project.update_clip(m.group(1), **allowed)})
             return self.send_error_json("Not found", 404)
         except USER_ERRORS as exc:

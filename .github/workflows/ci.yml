@@ -15,14 +15,14 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         python: ["3.10", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install FFmpeg (Ubuntu)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Install FFmpeg (macOS)
         if: runner.os == 'macOS'
         run: brew install ffmpeg
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: ${{ matrix.python }}
       - run: ffmpeg -version | head -1
@@ -35,9 +35,9 @@ jobs:
     name: demo footage + detection report
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
       - run: uv sync
@@ -54,9 +54,9 @@ jobs:
     name: browser test of the UI on synthetic footage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
       - run: uv sync --group e2e
@@ -80,7 +80,11 @@ jobs:
             uv run --group e2e python scripts/e2e_ui.py demo/footage/sunday_match_wide.mp4 demo/footage/phone* \
               --goal 70 --recap --layout "$shape" --out "bench/e2e/recap-$shape"
           done
-      - uses: actions/upload-artifact@v4
+      - name: Instagram story, analytics and portrait export
+        run: |
+          uv run --group e2e python scripts/e2e_ui.py demo/footage/sunday_match_wide.mp4 demo/footage/phone* \
+            --goal 70 --instagram --out bench/e2e/instagram
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-screenshots

@@ -10,12 +10,13 @@ from pathlib import Path
 
 import numpy as np
 
-from . import coach, detect, pipeline, review, signals
+from . import chat, coach, detect, pipeline, review, signals, writer
+from . import director
 from .export import ExportClip, export_reel
 from .jobs import Job, JobRunner
 from .media import VIDEO_EXTENSIONS, MediaError, make_preview_proxy, probe
-from .project import Project, ProjectError
-from .recap import board_text
+from .project import CALL_LABELS, FEEDBACK_LABELS, FEEDBACK_TEXT, Project, ProjectError
+from .recap import FADE_SECONDS, board_text
 
 
 def safe_name(name: str) -> str:
@@ -30,6 +31,8 @@ class App:
         self._evidence: dict[str, tuple[tuple, coach.Evidence]] = {}
         self._live_lock = threading.Lock()  # one OpenCV net, one frame at a time
         self._live: tuple[str, object] | None = None
+        self._keys: dict[str, str] = {}  # provider -> API key pasted this session; never written to disk
+        self._chat: dict[str, list[dict]] = {}  # recent chat turns; text only, not saved
 
     # -------------------------------------------------------------- import
 
@@ -84,10 +87,17 @@ class App:
         return src
 
     def start_source_jobs(self, src: dict) -> None:
-        if src["preview"] == "pending":
-            self.jobs.start("preview", lambda job, s=src: self._build_preview(job, s), src["id"])
-        if src["analysis"].get("status") in ("pending", "interrupted"):
-            self.analyze(src["id"])
+        # A second import can find the same pending phone preview. Two FFmpeg
+        # jobs would race to replace the same temporary file.
+        with self.project.lock:
+            if src["preview"] == "pending":
+                with self.jobs.lock:
+                    running = any(j.kind == "preview" and j.target == src["id"] and j.status == "running"
+                                  for j in self.jobs.jobs.values())
+                if not running:
+                    self.jobs.start("preview", lambda job, s=src: self._build_preview(job, s), src["id"])
+            if src["analysis"].get("status") in ("pending", "interrupted"):
+                self.analyze(src["id"])
 
     def _build_preview(self, job: Job, src: dict) -> dict:
         job.update(0.05, f"Building a browser preview for {src['name']}")
@@ -151,6 +161,7 @@ class App:
             "seconds": round(time.time() - t0, 1),
             "used": [k for k, on in (("audio", sig.audio_db is not None),
                                      ("motion", True),
+                                     ("camera pan", detect.camera_offset(sig, int(sig.duration / detect.STEP)) is not None),
                                      ("goal areas", bool(src["goal_areas"])),
                                      (f"players ({detector})", detector != "none")) if on],
             "notes": notes,
@@ -280,6 +291,31 @@ class App:
             src_calls = len(src["calls"])
         return {"call": call, "calls": src_calls, "explain": self.explain(source_id, call["t"], label)}
 
+    def record_feedback(self, source_id: str, identify: str, t: float | None = None,
+                        clip_id: str | None = None, note: str = "") -> dict:
+        """Save a walkthrough answer and, when it is a call, record that call too.
+
+        Shot, buildup, foul and assist are kept on the clip and in feedback.md.
+        They are not calls, because re-tune has no bar for them yet.
+        """
+        if identify not in FEEDBACK_LABELS:
+            raise ProjectError(f"Identify must be one of {', '.join(FEEDBACK_LABELS)}")
+        p = self.project
+        suggested: list[str] = []
+        if clip_id is not None:
+            clip = p.clip(clip_id)
+            suggested = list(clip.get("tags") or [])
+            if t is None:
+                t = clip["anchor"] if clip["anchor"] is not None else (clip["start"] + clip["end"]) / 2
+        if identify in CALL_LABELS:
+            self.make_call(source_id, identify, t, clip_id)
+        elif clip_id is not None and p.clip(clip_id)["status"] == "candidate":
+            p.update_clip(clip_id, status="kept")
+        if t is None:
+            raise ProjectError("Feedback needs a time or a clip.")
+        entry = p.add_feedback(source_id, identify, t, clip_id, note, suggested)
+        return {"feedback": entry, "file": "feedback.md", "text": FEEDBACK_TEXT[identify]}
+
     def retune(self, source_id: str) -> Job:
         """Learn this recording's thresholds from its calls, then re-analyse."""
         src = self.project.source(source_id)
@@ -403,37 +439,120 @@ class App:
         f = self.project.workspace / "cache" / f"{source_id}-activity.json"
         return json.loads(f.read_text()) if f.exists() else {}
 
+    # ---------------------------------------------------------- reel text
+
+    def writers(self) -> list[dict]:
+        """Who can write the reel text, for the recap dialog. Keys themselves never leave the server."""
+        rows = [{"id": "detection", "label": "tags and detection", "ready": True, "via": ""}]
+        for pid, (label, model, env, _) in writer.PROVIDERS.items():
+            if pid in self._keys:
+                via = "key"
+            elif writer.subscription_ready(pid):
+                via = "subscription"
+                model = writer.subscription_model(pid)
+            elif writer.has_key(pid):
+                via = "key"
+            else:
+                via = ""
+            rows.append({
+                "id": pid, "label": label, "model": model, "env": env[0],
+                "ready": bool(via), "via": via, "pasted": pid in self._keys,
+                "login": {"claude": "Claude", "openai": "ChatGPT"}.get(pid, ""),
+                "login_command": " ".join(c for c in writer.LOGIN_COMMANDS.get(pid, ()) if c != "--claudeai"),
+            })
+        return rows
+
+    def set_key(self, provider: str, key: str) -> list[dict]:
+        """Hold an API key in memory for this session (blank forgets it). Never saved."""
+        if provider not in writer.PROVIDERS:
+            raise ProjectError("Pick Claude, OpenAI or Gemini.")
+        key = str(key or "").strip()
+        if len(key) > 400 or any(ch.isspace() for ch in key):
+            raise ProjectError("That doesn't look like an API key.")
+        if key:
+            self._keys[provider] = key
+        else:
+            self._keys.pop(provider, None)
+        return self.writers()
+
+    def start_login(self, provider: str) -> dict:
+        if provider not in writer.LOGIN_COMMANDS:
+            raise ProjectError("Only Claude and ChatGPT have a sign-in. Paste a Gemini key instead.")
+        return writer.start_login(provider)
+
+    def draft_text(self, provider: str, key: str = "", model: str = "") -> dict:
+        """A proposal for the title, captions and end card. Saving it is a separate step."""
+        if key and provider in writer.PROVIDERS:
+            self._keys[provider] = key.strip()
+        with self.project.lock:
+            facts = writer.facts(self.project)
+        return writer.draft(facts, provider, self._keys.get(provider), model.strip() or None)
+
+    def chat(self, provider: str, message: str) -> dict:
+        """Ask Claude or ChatGPT to edit the reel. The reply is applied and saved."""
+        message = " ".join(str(message or "").split())
+        if not message:
+            raise ProjectError("Say what to change.")
+        if len(message) > 500:
+            raise ProjectError("Keep that to one or two sentences.")
+        if provider not in ("claude", "openai"):
+            raise ProjectError("Pick Claude or ChatGPT.")
+        history = list(self._chat.get(provider, []))
+        with self.project.lock:
+            board = chat.listing(self.project)
+        raw = writer.complete(
+            provider, chat.prompt(board, history, message),
+            key=self._keys.get(provider), system=chat.SYSTEM, schema=None,
+        )
+        parsed = chat.parse_reply(raw)
+        applied, notes = chat.apply_edits(self.project, parsed["edits"])
+        say = parsed["say"]
+        if notes:
+            say = f"{say.rstrip('.')}." + " " + " ".join(notes)
+        history.append({"user": message, "say": say})
+        self._chat[provider] = history[-6:]
+        return {"say": say, "edits": applied, "provider": provider}
+
     # -------------------------------------------------------------- export
 
     def export(self, layout: str = "auto") -> Job:
         with self.project.lock:
-            template = self.project.settings.get("template")
-            instagram = template == "instagram"
-            recap = template == "recap" or instagram
+            instagram = self.project.settings.get("template") == "instagram"
             if instagram:
                 layout = "portrait"
             music = self.project.settings.get("music", "") if instagram else ""
+            recap = instagram or self.project.settings.get("template") == "recap"
+            style = self.project.settings.get("style") or "none"
             title = self.project.settings.get("title", "") if recap else ""
+            end = self.project.settings.get("end_card", "") if recap else ""
             reel = self.project.reel()
             sources = {s["id"]: s for s in self.project.sources}
+            signature = self.project.reel_signature(layout)
             clips = []
             for i, c in enumerate(reel):
                 s = sources[c["source_id"]]
+                plan = None
+                if style in director.STYLES:
+                    plan = c.get("plan") or director.build_plan(c, s, style)
                 clips.append(ExportClip(
                     path=s["path"], start=c["start"], end=c["end"],
                     has_audio=s["info"]["has_audio"], width=s["info"]["width"], height=s["info"]["height"],
-                    crop=c.get("crop"), crop_end=c.get("crop_end"), board=board_text(s.get("scoreboard", {})) if recap else "",
+                    crop=c.get("crop"), board=board_text(s.get("scoreboard", {})) if recap else "",
+                    caption=c.get("caption", "") if recap else "", fade=FADE_SECONDS if recap else 0.0,
                     label=f"clip {i + 1} ({s['name']} {fmt_time(c['start'])})",
+                    plan=plan, crop_end=c.get("crop_end") if instagram else None,
                 ))
         out = self.project.workspace / "exports" / f"reel-{time.time_ns()}.mp4"
 
         def run(job: Job) -> dict:
             result = export_reel(clips, out, layout, self.project.workspace / "cache",
-                                 progress=lambda f, m: job.update(f, m), title="" if instagram else title,
-                                 action_title=title if instagram else "", music=music)
+                                 progress=lambda f, m: job.update(f, m), title="" if instagram else title, end=end,
+                                 action_title=title if instagram else "", music=music,
+                                 fade=FADE_SECONDS if recap else 0.0)
             result["name"] = out.name
             result["created"] = time.time()
             result["layout"] = layout
+            result["signature"] = signature
             self.project.add_export(result)
             return result
 

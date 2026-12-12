@@ -60,6 +60,22 @@ def test_import_multiple_files_and_folders(media, tmp_path):
     assert len(app.project.sources) == 4
 
 
+def test_reimport_while_phone_preview_pending_starts_one_job(media, tmp_path, monkeypatch):
+    import threading
+
+    app = App(tmp_path)
+    src = app.project.add_source(probe(media["portrait"]), "phone")
+    src.update(preview="pending", analysis={"status": "done"})
+    release = threading.Event()
+    monkeypatch.setattr(app, "_build_preview", lambda job, s: release.wait(5))
+    try:
+        app.start_source_jobs(src)
+        app.import_paths([str(media["portrait"])])
+        assert len([job for job in app.jobs.active() if job["kind"] == "preview"]) == 1
+    finally:
+        release.set()
+
+
 def test_import_reports_bad_files(media, tmp_path):
     bogus = tmp_path / "broken.mp4"
     bogus.write_bytes(b"definitely not a video")

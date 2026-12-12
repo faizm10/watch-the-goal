@@ -55,15 +55,19 @@ Look at a screenshot before choosing selectors. Assert on `/api/state`, not on t
 
 | Thing | Selector |
 |---|---|
-| Import by path | `#path-input` then Enter (a file or a folder) |
+| Import by path | `#import-btn` (opens the Add videos menu), then `#path-input` and Enter (a file or a folder) |
 | Upload files | `#file-input` (`set_input_files`, multiple) |
 | Source card, its buttons | `.source[data-src=ID]`, `[data-act=analyze]`, `[data-act=review]`, `[data-act=goals]` |
 | Clip on the timeline | `.block[data-clip=ID]` |
 | Editor buttons | `[data-act=keep]`, `[data-act=skip]`, `[data-act=start-5]`, `[data-act=start+1]`, `[data-act=end+5]`, `[data-act=apply-trim]` |
 | Reasons, AI verdict | `#editor .reason`, `#editor .reason.ai`, `#editor .reason.ai.fail` |
-| Reel item, reorder | `.reel-item[data-clip=ID]`, `[data-move="-1"]`, `[data-move="1"]` |
-| Analysis settings | `#settings-btn`, `#detector-select`, `#review-enabled`, `#review-endpoint`, `#review-check`, `#settings-save` |
-| Export | `#layout-select`, `#export-btn`, `#export-status` |
+| Reel item, reorder | hover `#reel-list .reel-item[data-clip=ID]`, then `[data-move="-1"]` or `[data-move="1"]` |
+| Reel item, edit / remove | `[data-reel="edit"]`, `[data-reel="remove"]` (back to a suggestion) |
+| Add a clip at the playhead | `#new-clip-btn` or `#reel-add-btn` opens `#clip-menu`; pick `[data-add-as=goal]` … or `[data-add-as=""]` (no tag) |
+| Suggestions not in the reel | `#suggest-list .suggest-item[data-clip=ID]`, its `[data-add]`; `#add-all-btn` |
+| Settings | `#settings-btn`, AI sign-ins `.ai-row[data-ai=ID]`, `#detector-select`, `#review-enabled`, `#review-endpoint`, `#review-check`, `#settings-save`, `#reset-btn` |
+| Export | `#style-select`, `#layout-select` (`select_option`), `[data-look]`, `#export-btn` (Export → progress → Download), `#export-status` |
+| Chat | `#chat-who` switches Claude / ChatGPT, `#chat-input`, `#chat-send` |
 
 Keyboard shortcuts work too: `J`/`L` previous/next suggestion, `K` keep, `X` skip, `[`/`]` set start/end at the playhead.
 

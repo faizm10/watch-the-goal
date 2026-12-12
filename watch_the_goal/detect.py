@@ -19,10 +19,12 @@ from .signals import Signals
 
 STEP = 0.5  # seconds per sample on the common analysis grid
 BASELINE_WINDOW = 60.0  # seconds of context for "normal" levels
-PRE_ROLL = 12.0  # default buildup kept before the moment
-MAX_PRE_ROLL = 20.0  # a move that is still in full flow at the cut may pull the start back this far
+MIN_CLIP = 5.0  # a suggested clip is at least this long...
+MAX_CLIP = 15.0  # ...and at most this long, so a reel is a run of short moments
+PRE_ROLL = 10.0  # default buildup kept before the moment
+POST_ROLL = 4.0  # default time kept after the moment (more for a long reaction, within MAX_CLIP)
+MAX_PRE_ROLL = MAX_CLIP - POST_ROLL  # a move that is still in full flow at the cut may pull the start back this far
 SURGE = 1.3  # whole-frame motion above this multiple of typical counts as play in full flow
-POST_ROLL = 5.0  # default time kept after the moment (up to twice this for a long reaction)
 MERGE_GAP = 1.0  # suggestions closer than this are the same moment
 CLUSTER_WINDOW = 6.0  # signals this close together describe one moment
 
@@ -32,6 +34,11 @@ AUDIO_MIN_SECONDS = 0.75
 GOAL_Z = 3.5
 GOAL_MIN_SHARE = 0.02
 LULL_RATIO = 0.6
+CAMERA_WINDOW = 180.0  # seconds of context for where an auto-panning camera usually points
+CAMERA_MIN_SWEEP = 0.15  # frame widths; a camera that turns less than this isn't following play
+ATTACK_END = 0.75  # how far towards one end of its sweep the camera must point (1 = the end)
+ATTACK_SECONDS = 3.0  # held at least this long
+ATTACK_SUPPORT = (-4.0, 14.0)  # an attack ending this close to noise or goal-box motion is part of that moment
 
 
 @dataclass(frozen=True)
@@ -157,7 +164,7 @@ def area_label(area: dict, index: int) -> str:
 
 @dataclass
 class Event:
-    kind: str  # "audio" | "goal" | "lull" | "motion"
+    kind: str  # "audio" | "goal" | "attack" | "lull"
     t: float  # best estimate of when the moment happened
     strength: float
     reason: str
@@ -282,13 +289,74 @@ def reason_kind(reason: str) -> str:
     return re.sub(r"[-+]?\d+(\.\d+)?", "#", reason)
 
 
+# A suggestion's tag, in the order a player reads them. A foul and an assist
+# are not tags: a stoppage away from the goal mouth could be either a foul or
+# a shot the camera missed, and an assist is the buildup already kept in the
+# clip, not a pass the detector can name.
+TAG_WHY = {
+    "goal": "the ball went into a marked goal, or players celebrate",
+    "shot": "play moved in the goal mouth",
+    "chance": "a crowd reaction or a stoppage, away from the goal mouth",
+    "buildup": "the clip keeps the run of play into the moment",
+}
+
+
+def kinds_from_reasons(reasons: list[str]) -> list[str]:
+    """Evidence kinds implied by older clips that stored reasons but not kinds."""
+    text = " ".join(reasons or []).lower()
+    kinds = []
+    if "motion near the marked" in text:
+        kinds.append("goal")
+    if "crowd noise" in text:
+        kinds.append("audio")
+    if "camera followed play" in text:
+        kinds.append("attack")
+    if "play stopped after" in text:
+        kinds.append("lull")
+    if "ball went into" in text:
+        kinds.append("ball_in")
+    return kinds
+
+
+def suggestion_tags(kinds: list[str] | None, review_label: str | None = None) -> list[str]:
+    """The tags a suggestion can stand behind.
+
+    Motion in a marked goal area is a shot: a shot, a save and a goal all
+    look like that. Two things make it a goal: the ball tracked into a marked
+    goal and staying there, or a celebration from AI review. A review that
+    calls it a save or a near miss outranks the ball. Anything else that was loud or stopped play is a
+    chance. The camera following play in adds buildup beside the other tag.
+    A review that says it is not a highlight clears the tags; the reasons stay.
+    """
+    if review_label == "other":
+        return []
+    found = set(kinds or [])
+    tags: list[str] = []
+    if review_label == "likely_goal" or ("ball_in" in found and review_label not in ("save", "near_miss")):
+        tags.append("goal")
+    elif found & {"goal", "ball_in"} or review_label in ("save", "near_miss"):
+        tags.append("shot")
+    elif found & {"audio", "attack", "lull", "players"}:
+        tags.append("chance")
+    if "attack" in found:
+        tags.append("buildup")
+    return tags
+
+
 def merge_overlapping(moments: list[Moment], gap: float = MERGE_GAP) -> list[Moment]:
-    """Combine moments whose windows overlap (or nearly touch) into one."""
+    """Combine moments whose windows overlap (or nearly touch) into one.
+
+    A combined clip stays within MAX_CLIP: when the later moment runs on too
+    far, it becomes its own clip starting where the earlier one ends."""
     merged: list[Moment] = []
     for m in sorted(moments, key=lambda m: (m.start, m.end)):
         if merged and m.start <= merged[-1].end + gap:
             cur = merged[-1]
-            cur.end = max(cur.end, m.end)
+            if m.end - cur.start > MAX_CLIP and m.end - cur.end >= MIN_CLIP:
+                merged.append(Moment(max(m.anchor, cur.end), max(m.start, cur.end), m.end,
+                                     list(m.reasons), list(m.kinds), m.strength, m.rank))
+                continue
+            cur.end = min(max(cur.end, m.end), cur.start + MAX_CLIP)
             cur.anchor = min(cur.anchor, m.anchor)
             cur.strength = max(cur.strength, m.strength)
             for r in m.reasons:
@@ -314,6 +382,18 @@ def clamp_window(start: float, end: float, duration: float, min_len: float = 1.0
     return round(start, 3), round(end, 3)
 
 
+def fit_window(start: float, end: float, anchor: float, duration: float,
+               min_len: float = MIN_CLIP, max_len: float = MAX_CLIP) -> tuple[float, float]:
+    """Clamp a clip around its moment to between ``min_len`` and ``max_len``
+    seconds. When it is too long, buildup past two thirds of the clip goes
+    first, then the reaction."""
+    anchor = min(max(anchor, start), end)
+    if end - start > max_len:
+        after = min(end - anchor, max_len - min(anchor - start, max_len * 2 / 3))
+        start, end = anchor - (max_len - after), anchor + after
+    return clamp_window(start, end, duration, min_len)
+
+
 def lead_in(motion: np.ndarray | None, anchor: float, pre_roll: float, max_pre_roll: float = MAX_PRE_ROLL) -> float:
     """Start of the clip: ``pre_roll`` before the moment, or earlier if play
     is in full flow at that cut, back to where the surge began."""
@@ -328,6 +408,49 @@ def lead_in(motion: np.ndarray | None, anchor: float, pre_roll: float, max_pre_r
     while k > limit and motion[k - 1] >= typical * SURGE:
         k -= 1
     return k * STEP
+
+
+def camera_offset(sig: Signals, n: int) -> np.ndarray | None:
+    """Where an auto-panning camera (Veo, Trace, Pixellot...) points, on the
+    STEP grid: 0 at the middle of its sweep over the surrounding few minutes,
+    about +1 at its left end and -1 at its right. Such cameras follow the
+    ball, so this says which end play is at. None for a fixed camera."""
+    if len(sig.pan) == 0 or n < 4:
+        return None
+    pos = to_grid(np.cumsum(sig.pan.astype(np.float64)), sig.motion_hop, n, "mean")
+    half = int(CAMERA_WINDOW / STEP) // 2
+    at = np.arange(0, n, 4)
+    windows = [pos[max(0, i - half):i + half + 1] for i in at]
+    lo = np.interp(np.arange(n), at, [np.percentile(w, 5) for w in windows])
+    hi = np.interp(np.arange(n), at, [np.percentile(w, 95) for w in windows])
+    if float(np.median(hi - lo)) < CAMERA_MIN_SWEEP:
+        return None
+    return (pos - (lo + hi) / 2) / np.maximum((hi - lo) / 2, CAMERA_MIN_SWEEP / 2)
+
+
+def attack_events(sig: Signals, n: int) -> list[Event]:
+    """An auto-panning camera held at one end while play was busy: play in a
+    final third. Each event's time is when the camera left that end. On a
+    phone or tripod the camera doesn't move, so this never fires."""
+    offset = camera_offset(sig, n)
+    m = flow(sig, n)
+    if offset is None or m is None:
+        return []
+    hot = (np.abs(offset) > ATTACK_END) & (m > float(np.median(m)) * 0.9)
+    events = []
+    for a, b in runs(hot, max_gap=4):
+        held = (b - a + 1) * STEP
+        end = b * STEP
+        if held < ATTACK_SECONDS:
+            continue
+        side = "left" if offset[a:b + 1].mean() > 0 else "right"
+        events.append(Event(
+            kind="attack",
+            t=end,
+            strength=0.5,
+            reason=f"the camera followed play to the {side} end for {held:.0f}s",
+        ))
+    return events
 
 
 def all_events(sig: Signals, goal_areas: list[dict] | None = None,
@@ -374,12 +497,13 @@ def candidate_moments(
     if n < 4:
         return []
     audio, goals, lulls = all_events(sig, goal_areas, tuning or DEFAULT_TUNING)
+    attacks = attack_events(sig, n)
     smooth = flow(sig, n)
 
     # Primary evidence starts a moment; lulls only support one, unless the
-    # footage has no audio and no goal areas, where they are all we have.
+    # footage has no audio, no goal areas and a fixed camera, where they are all we have.
     primary = audio + goals
-    if not primary and sig.audio_db is None and not goal_areas:
+    if not primary and not attacks and sig.audio_db is None and not goal_areas:
         primary = lulls
         lulls = []
 
@@ -389,6 +513,16 @@ def candidate_moments(
             clusters[-1].append(ev)
         else:
             clusters.append([ev])
+    # An attack joins the noise or goal-box motion it led to. On its own it is
+    # a moment only if play stopped right after (a shot out, a save, a goal).
+    for ev in attacks:
+        home = next((c for c in clusters
+                     if c[0].t + ATTACK_SUPPORT[0] <= ev.t <= c[-1].t + ATTACK_SUPPORT[1]), None)
+        if home is not None:
+            home.append(ev)
+        else:
+            clusters.append([ev])
+    clusters.sort(key=lambda c: min(e.t for e in c))
 
     moments: list[Moment] = []
     for cluster in clusters:
@@ -406,9 +540,13 @@ def candidate_moments(
         # stoppage afterwards is more likely an argument than a goal.
         if goal_areas and not goal_hits and not support:
             continue
+        # Play reaches a final third every minute or so; on its own that is a
+        # moment only if play stopped right after (a shot out, a save, a goal).
+        if all(e.kind == "attack" for e in cluster) and not support:
+            continue
         # One reason per kind of evidence, from its strongest instance.
         reasons: list[str] = []
-        for kind in ("goal", "audio", "lull"):
+        for kind in ("goal", "audio", "attack", "lull"):
             of_kind = [e for e in evidence if e.kind == kind]
             if kind == "goal":
                 labels = [e.reason for e in of_kind]
@@ -420,7 +558,7 @@ def candidate_moments(
         # Keep the reaction too, but don't let a long celebration swamp the reel.
         last = max(max(e.t, e.end or e.t) for e in cluster)
         tail = min(max(anchor + post_roll, last + 1.0), anchor + 2 * post_roll)
-        start, end = clamp_window(lead_in(smooth, anchor, pre_roll), tail, sig.duration)
+        start, end = fit_window(lead_in(smooth, anchor, pre_roll), tail, anchor, sig.duration)
         start, end = max(start, half[0]), min(end, half[1])
         moments.append(Moment(anchor, start, end, reasons, kinds, strength))
     return sorted(moments, key=lambda m: -m.strength)
@@ -453,6 +591,8 @@ def find_moments(
 # --------------------------------------------------------------------------
 # Player evidence (from the optional person detector)
 
+BALL_IN_BOOST = 2.5  # the ball tracked into a marked goal: the strongest single piece of evidence
+BALL_IN_LEAD = 6.0  # seconds kept before the ball crosses when the clip has to move to include it
 PLAYERS_NEAR_GOAL_MIN = 2  # at least this many players near a marked goal...
 PLAYERS_NEAR_GOAL_EXTRA = 2  # ...and this many more than usual
 BUNCH_MIN = 4
@@ -476,6 +616,18 @@ def apply_player_evidence(moments: list[Moment], evidence: list, post_roll: floa
             m.strength -= 2.0
             if "audio" not in m.kinds:
                 continue
+        into = getattr(ev, "ball", None)
+        if into is not None and into.into_goal_t is not None and not ev.lens_blocked:
+            m.reasons.append(f"ball went into the {into.into_goal_label}")
+            m.strength += BALL_IN_BOOST
+            if "ball_in" not in m.kinds:
+                m.kinds.append("ball_in")
+            # The ball crossing is the moment itself: anchor the clip on it and keep the reaction.
+            m.anchor = round(into.into_goal_t, 2)
+            if not m.start <= m.anchor <= m.end - post_roll / 2:
+                limit = duration or float("inf")
+                m.start, m.end = fit_window(min(m.start, m.anchor - BALL_IN_LEAD),
+                                            min(limit, max(m.end, m.anchor + post_roll / 2)), m.anchor, limit)
         if (ev.near_goal_label and ev.near_goal_peak >= PLAYERS_NEAR_GOAL_MIN
                 and ev.near_goal_peak >= ev.near_goal_typical + PLAYERS_NEAR_GOAL_EXTRA):
             m.reasons.append(f"{ev.near_goal_peak} players near the {ev.near_goal_label} "
@@ -483,9 +635,12 @@ def apply_player_evidence(moments: list[Moment], evidence: list, post_roll: floa
             m.strength += 1.0 + min(1.0, (ev.near_goal_peak - ev.near_goal_typical) / 4)
             if "players" not in m.kinds:
                 m.kinds.append("players")
-            # Make sure the clip runs past the goalmouth action it found.
+            # Make sure the clip runs past the goalmouth action it found,
+            # giving up buildup if that's what keeps it short.
             if ev.near_goal_t is not None and ev.near_goal_t + post_roll / 2 > m.end:
-                m.end = round(min(duration or float("inf"), ev.near_goal_t + post_roll / 2), 3)
+                limit = duration or float("inf")
+                m.start, m.end = fit_window(m.start, min(limit, ev.near_goal_t + post_roll / 2),
+                                            ev.near_goal_t, limit)
         elif ev.bunch_peak >= BUNCH_MIN and ev.bunch_peak >= ev.bunch_typical + BUNCH_EXTRA:
             m.reasons.append(f"{ev.bunch_peak} players bunched together (usually {round(ev.bunch_typical)})")
             m.strength += 0.5 + min(1.0, (ev.bunch_peak - ev.bunch_typical) / 6)

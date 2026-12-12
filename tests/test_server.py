@@ -1,5 +1,6 @@
 import json
 import threading
+import urllib.error
 import urllib.request
 
 import pytest
@@ -51,3 +52,51 @@ def test_errors_come_back_as_json(server):
         call(server + "/api/clips/clip_nope", "PATCH", {"status": "kept"})
     assert err.value.code == 400
     assert "Unknown clip" in json.load(err.value)["error"]
+
+
+def test_ai_keys_stay_in_memory_and_never_come_back(server, tmp_path):
+    state = json.load(call(server + "/api/state"))
+    assert state["reel_signature"]
+    gemini = next(w for w in state["writers"] if w["id"] == "gemini")
+    assert gemini["pasted"] is False and gemini["login_command"] == ""
+    rows = json.load(call(server + "/api/ai/key", "POST", {"provider": "gemini", "key": "g-secret-123"}))["writers"]
+    gemini = next(w for w in rows if w["id"] == "gemini")
+    assert gemini["ready"] and gemini["pasted"] and gemini["via"] == "key"
+    assert "g-secret-123" not in json.dumps(rows)
+    saved = tmp_path / "ws" / "project.json"
+    assert not saved.exists() or "g-secret-123" not in saved.read_text()
+    rows = json.load(call(server + "/api/ai/key", "POST", {"provider": "gemini", "key": ""}))["writers"]
+    assert next(w for w in rows if w["id"] == "gemini")["pasted"] is False
+    with pytest.raises(urllib.error.HTTPError) as err:
+        call(server + "/api/ai/key", "POST", {"provider": "gemini", "key": "two words"})
+    assert err.value.code == 400
+
+
+def test_sign_in_starts_the_cli_or_says_what_to_run(server, monkeypatch):
+    from watch_the_goal import writer
+
+    started = []
+    monkeypatch.setattr(writer.shutil, "which", lambda name: None)
+    res = json.load(call(server + "/api/ai/login", "POST", {"provider": "claude"}))
+    assert res["started"] is False and res["command"] == "claude auth login"
+
+    monkeypatch.setattr(writer.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(writer.subprocess, "Popen", lambda cmd, **kw: started.append((cmd, kw)))
+    res = json.load(call(server + "/api/ai/login", "POST", {"provider": "openai"}))
+    assert res["started"] is True and res["command"] == "codex login"
+    assert started[0][0] == ["/usr/bin/codex", "login"]
+    assert started[0][1]["stdin"] == writer.subprocess.DEVNULL and started[0][1]["start_new_session"]
+
+    with pytest.raises(urllib.error.HTTPError) as err:
+        call(server + "/api/ai/login", "POST", {"provider": "gemini"})
+    assert err.value.code == 400
+
+
+def test_sign_in_refuses_other_sites(server, monkeypatch):
+    from watch_the_goal import writer
+
+    monkeypatch.setattr(writer.subprocess, "Popen", lambda *a, **k: pytest.fail("must not start"))
+    for headers in ({"Origin": "https://evil.example"}, {"Content-Type": "text/plain"}):
+        with pytest.raises(urllib.error.HTTPError) as err:
+            call(server + "/api/ai/login", "POST", {"provider": "claude"}, headers=headers)
+        assert err.value.code == 400

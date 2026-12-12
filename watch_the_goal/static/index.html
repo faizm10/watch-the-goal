@@ -14,16 +14,21 @@
       <span>Watch the Goal</span>
     </div>
     <div class="top-actions">
-      <label class="btn primary file-picker" data-help="Choose video files to copy into this project’s workspace.">
-        <input id="file-input" type="file" accept="video/*,.mov,.mp4,.m4v,.mkv" multiple aria-label="Add videos">
-        Add videos
-      </label>
-      <form id="path-form" class="path-form">
-        <input id="path-input" type="text" placeholder="…or paste a file/folder path" spellcheck="false">
-        <button class="btn" type="submit" data-help="Import a file or folder from its existing location.">Import</button>
-      </form>
-      <button id="settings-btn" class="btn ghost" data-help="Configure the optional player detector and local AI review.">Analysis</button>
-      <button id="reset-btn" class="btn ghost" data-help="Start a fresh project. Your original video files stay on disk.">New project</button>
+      <div class="pop-wrap">
+        <button id="import-btn" class="btn primary" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="import-menu">Add videos <span aria-hidden="true">▾</span></button>
+        <div id="import-menu" class="pop import-pop" hidden>
+          <label class="btn primary file-picker" data-help="Choose video files to copy into this project’s workspace.">
+            <input id="file-input" type="file" accept="video/*,.mov,.mp4,.m4v,.mkv" multiple aria-label="Choose video files">
+            Choose files…
+          </label>
+          <form id="path-form" class="path-form">
+            <input id="path-input" type="text" placeholder="…or paste a file or folder path" spellcheck="false" aria-label="File or folder path">
+            <button class="btn" type="submit" data-help="Import a file or folder from where it is. Nothing is copied.">Import</button>
+          </form>
+          <p class="muted small">Or drop videos anywhere on this page.</p>
+        </div>
+      </div>
+      <button id="settings-btn" class="btn ghost" type="button" data-help="AI sign-ins, the player detector, AI review and a new project.">Settings <span id="settings-dot" class="ai-dot" hidden></span></button>
     </div>
   </header>
 
@@ -57,21 +62,30 @@
             <option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option>
             <option value="2">2×</option><option value="4">4×</option>
           </select>
+          <span class="volume" role="group" aria-label="Volume">
+            <button id="mute-btn" class="btn small icon" type="button" aria-pressed="false" aria-label="Mute" data-help="Mute or unmute (M).">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path class="wave" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="cross" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 9l5 6M21 9l-5 6"/></svg>
+            </button>
+            <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
+          </span>
           <button class="btn small" id="undo-btn" disabled data-help="Undo the last trim, reel reorder or auto-fill (Ctrl/⌘ Z).">Undo</button>
           <span id="transport-note" class="muted"></span>
           <span class="spacer"></span>
-          <button id="live-btn" class="btn small" aria-pressed="false" data-help="See the audio and motion signals at the playhead (D).">◉ Live detection</button>
-          <button id="missed-btn" class="btn small" data-help="Mark a goal at the playhead and create a clip if needed (G)." disabled>⚑ Goal here</button>
-          <button id="new-clip-btn" class="btn" data-help="Create a clip around the current playhead position (N)." disabled>+ Clip here</button>
+          <button id="live-btn" class="btn small" aria-pressed="false" data-help="See the audio and motion signals at the playhead (D).">Live</button>
+          <div class="pop-wrap">
+            <button id="new-clip-btn" class="btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="clip-menu" data-help="Add a clip at the playhead and say what it is: goal (G or 1), save (2)… or untagged (N)." disabled>+ Clip <span aria-hidden="true">▾</span></button>
+            <div id="clip-menu" class="pop clip-menu" role="menu" aria-label="Add a clip as" hidden></div>
+          </div>
         </div>
       </section>
       <div id="coach-note" class="coach-note" hidden aria-live="polite"></div>
+      <div id="walk-bar" class="coach-note walk-bar" hidden aria-live="polite"></div>
       <div id="trim-bar" class="coach-note trim-bar" hidden></div>
       <div id="editor" class="editor" hidden></div>
       <div class="timeline-wrap">
         <div class="timeline-head">
           <h2>Timeline</h2>
-          <span class="legend"><i class="sw candidate"></i>suggested <i class="sw kept"></i>kept <i class="sw skipped"></i>skipped <i class="tick-sw"></i>heard/saw <i class="flag-sw"></i>your call</span>
+          <span class="legend" aria-label="Colours"><i class="sw candidate" title="Suggested"></i><i class="sw kept" title="In the reel"></i><i class="sw skipped" title="Skipped"></i><i class="tick-sw" title="Heard or saw"></i><i class="flag-sw" title="Your call"></i></span>
           <span class="tl-zoom" role="group" aria-label="Timeline zoom">
             <button id="zoom-out" class="btn small" data-help="Zoom out (−)." disabled>−</button>
             <span id="zoom-label" class="muted mono"></span>
@@ -79,8 +93,7 @@
             <button id="zoom-fit" class="btn small ghost" data-help="Show the whole recording." disabled>Fit</button>
           </span>
           <span class="spacer"></span>
-          <label class="muted toggle" title="J/L visits suggestions strongest first (after AI review: likely goals first)"><input type="checkbox" id="best-first"> strongest first</label>
-          <span class="muted keys">J/L next · K keep · X skip · 1–5 tag · 0 not one · D live</span>
+          <label class="muted toggle" title="J/L visits suggestions strongest first (after AI review: likely goals first)"><input type="checkbox" id="best-first"> Best first</label>
         </div>
         <div id="timeline" class="timeline"></div>
         <div id="scrub-tip" class="scrub-tip" hidden aria-hidden="true"><canvas width="160" height="90"></canvas><img alt="" width="160" height="90" hidden><span class="t"></span></div>
@@ -88,55 +101,128 @@
     </section>
 
     <aside class="panel reel">
-      <h2>Reel</h2>
-      <div id="meter" class="meter"></div>
-      <div class="row auto-row">
-        <button id="auto-btn" class="btn small" disabled data-help="Keep the strongest suggestions until the reel is about this long. One Undo puts them back.">Auto-fill from suggestions</button>
-        <select id="auto-target" aria-label="Auto-fill length" data-help="How long auto-fill makes the reel, counting clips already in it.">
-          <option value="45">about 45 s</option>
-          <option value="60" selected>about 60 s</option>
-          <option value="90">about 90 s</option>
-          <option value="all">every suggestion</option>
-        </select>
-      </div>
-      <div id="instagram-controls" class="row auto-row" hidden>
-        <button id="instagram-build" class="btn small" data-help="Use ranked suggestions to build toward the featured play. Undo restores the previous reel.">Build Reel</button>
-        <label class="muted">Target <input id="instagram-length" type="number" min="12" max="90" required value="32" aria-label="Instagram Reel target in seconds"> s</label>
-      </div>
-      <ol id="reel-list" class="reel-list"></ol>
-      <div class="export-box">
-        <div class="row"><label for="template-select" class="muted">Template</label>
-          <select id="template-select"><option value="plain">Original footage</option><option value="recap">Match recap</option><option value="instagram">Instagram Reel</option></select>
+      <h2 class="reel-heading">Reel
+        <button id="analytics-btn" type="button" aria-haspopup="dialog">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 14V8 M8 14V2 M13 14V5"/></svg>
+          Analytics
+        </button>
+      </h2>
+      <div class="reel-head">
+        <div class="seg look" role="group" aria-label="Look">
+          <button type="button" data-look="plain" aria-pressed="true">Cut</button>
+          <button type="button" data-look="recap" aria-pressed="false" data-help="Opening title, scoreboards, a caption on each clip and an end card.">Recap</button>
+          <button type="button" data-look="instagram" aria-pressed="false" data-help="A vertical reel with a short opening and a featured finish.">Instagram</button>
         </div>
-        <button class="btn small" id="details-btn" data-help="Set the opening title and per-recording scores." hidden>Edit title &amp; scoreboards</button>
-        <div class="row">
-          <label for="layout-select" class="muted">Shape</label>
-          <select id="layout-select">
-            <option value="auto">Auto (match most clips)</option>
-            <option value="landscape">Landscape 16:9</option>
-            <option value="portrait">Portrait 9:16</option>
-            <option value="square">Square 1:1</option>
+        <button class="btn small titles" id="details-btn" data-help="Opening title, captions, end card and scores." hidden>Titles</button>
+      </div>
+      <div class="reel-scroll">
+        <div class="reel-tools">
+          <div id="meter" class="meter"></div>
+          <button id="auto-btn" class="btn small" disabled data-help="Keep the strongest suggestions until the reel is about this long. One Undo puts them back.">Fill</button>
+          <select id="auto-target" aria-label="Fill length" data-help="How long Fill makes the reel, counting clips already in it.">
+            <option value="45">45s</option>
+            <option value="60" selected>60s</option>
+            <option value="90">90s</option>
+            <option value="all">All</option>
           </select>
+          <div id="instagram-controls" hidden>
+            <button id="instagram-build" class="btn small" data-help="Build toward a featured finish. Your keeps and trims can take the reel over target. Undo restores the cut.">Build Reel</button>
+            <label><input id="instagram-length" type="number" min="12" max="90" required value="32" aria-label="Target length in seconds">s</label>
+          </div>
+          <button id="reel-add-btn" class="btn small" type="button" disabled aria-label="Add a clip" aria-haspopup="menu" aria-expanded="false" aria-controls="clip-menu" data-help="Add a clip at the playhead and say what it is (N for untagged).">+</button>
         </div>
+        <ol id="reel-list" class="reel-list"></ol>
+        <section id="suggest-box" class="suggest-box" hidden>
+          <div class="row suggest-head">
+            <h3>Suggestions <span id="suggest-count" class="muted"></span></h3>
+            <span class="spacer"></span>
+            <button id="walk-btn" class="btn small" data-help="Play each suggestion and say what it actually is. Answers are saved in the workspace as feedback.md.">Walk</button>
+            <button id="add-all-btn" class="btn small" data-help="Add every suggestion to the reel. One Undo puts them back.">All</button>
+          </div>
+          <ol id="suggest-list" class="reel-list"></ol>
+        </section>
+      </div>
+      <div class="export-box">
+        <select id="template-select" class="proxy" tabindex="-1" aria-hidden="true"><option value="plain">Cut</option><option value="recap">Recap</option><option value="instagram">Instagram Reel</option></select>
+        <div class="out-row">
+          <label class="out" data-help="Off plays each clip as filmed. Cinema adds slow motion, a freeze and a short zoom on the finish. Hype is punchier.">
+            <span>Style</span>
+            <select id="style-select" aria-label="Style">
+              <option value="none">Off</option><option value="cinematic">Cinema</option><option value="hype">Hype</option>
+            </select>
+          </label>
+          <label class="out" data-help="Shape of the exported video. Auto matches most of your clips.">
+            <span>Shape</span>
+            <select id="layout-select" aria-label="Shape">
+              <option value="auto">Auto</option><option value="landscape">16:9</option>
+              <option value="portrait">9:16</option><option value="square">1:1</option>
+            </select>
+          </label>
+        </div>
+        <form id="chat-form" class="chat">
+          <div id="chat-log" class="chat-log" aria-live="polite"></div>
+          <div class="chat-row">
+            <button type="button" id="chat-who" class="btn icon chat-who" data-help="Who edits the reel. Click to switch between Claude and ChatGPT."><svg class="mark" data-mark="claude" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg><svg class="mark" data-mark="openai" hidden viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></svg></button>
+            <input id="chat-input" type="text" maxlength="500" autocomplete="off" spellcheck="false"
+                   placeholder="Ask Claude to trim, zoom, caption…"
+                   aria-label="Ask Claude or ChatGPT to edit the reel">
+            <button class="btn primary" id="chat-send" type="submit">Edit</button>
+          </div>
+        </form>
         <div class="row">
-          <button id="preview-reel-btn" class="btn" data-help="Play the kept clips in reel order with the selected framing." disabled>Preview reel</button>
-          <button id="export-btn" class="btn primary grow" data-help="Render the kept clips as one MP4. Keep a clip to enable export." disabled>Export MP4</button>
+          <button id="preview-reel-btn" class="btn" data-help="Play the kept clips in reel order with the selected framing." disabled>Play</button>
+          <button id="export-btn" class="btn primary grow export-btn" type="button" data-help="Render the kept clips as one MP4, then download it. Keep a clip to enable export." disabled>Export</button>
         </div>
         <div aria-live="polite" id="export-status" class="export-status"></div>
       </div>
-      <div id="exports" class="exports"></div>
     </aside>
   </main>
 
+  <dialog id="analytics" aria-labelledby="analytics-heading">
+    <div class="row">
+      <h3 id="analytics-heading">Reel analytics</h3>
+      <button id="analytics-close" class="btn ghost icon" aria-label="Close analytics">✕</button>
+    </div>
+    <div class="analytics-total"><strong id="analytics-time"></strong><span id="analytics-summary"></span></div>
+    <div id="analytics-strip" aria-label="Reel in playback order" role="group"></div>
+    <div id="analytics-tip"></div>
+    <div class="analytics-filters">
+      <h3>Clip breakdown</h3>
+      <select id="analytics-source" aria-label="Recording"></select>
+      <select id="analytics-tag" aria-label="Tag"></select>
+    </div>
+    <div id="analytics-status" role="group" aria-label="Clip status">
+      <button data-status="all" aria-pressed="true">All</button>
+      <button data-status="kept" aria-pressed="false">In reel</button>
+      <button data-status="candidate" aria-pressed="false">Suggested</button>
+      <button data-status="skipped" aria-pressed="false">Skipped</button>
+    </div>
+    <p id="analytics-count" aria-live="polite"></p>
+    <div id="analytics-list"></div>
+  </dialog>
+
   <dialog id="recap-dialog" class="goal-dialog">
-    <form id="recap-form"><h3 id="recap-heading">Match recap</h3>
-      <label>Match title <input id="recap-title" maxlength="64" placeholder="Optional"></label>
-      <label id="recap-music-row" hidden>Music bed <input id="recap-music" type="text" placeholder="Optional local MP3, WAV, or M4A path"></label>
-      <p id="recap-music-hint" class="muted" hidden>Music is mixed at export. The preview plays match audio.</p>
-      <p class="muted">Each recording has its own scoreboard. Leave fields blank to omit them.</p>
+    <form id="recap-form"><h3 id="recap-heading">Recap</h3>
+      <div id="recap-music-row" hidden>
+        <label>Music (optional) <input id="recap-music" type="text" placeholder="Local audio file path"></label>
+        <p class="muted small">Preview plays match audio. Export mixes in music and lowers it during loud play.</p>
+      </div>
+      <label>Title <input id="recap-title" maxlength="64" placeholder="Opening card"></label>
       <div id="recap-sources"></div>
+      <h4>Captions</h4>
+      <div id="recap-captions"></div>
+      <label>End card <input id="recap-end" maxlength="64" placeholder="Full time · 3–2"></label>
+      <div class="writer">
+        <div class="writer-row">
+          <label>Write them with <select id="writer-provider"></select></label>
+          <label id="writer-model-row" hidden>Model <input id="writer-model"></label>
+          <button type="button" class="btn" id="writer-btn">Write</button>
+        </div>
+        <p class="muted" id="writer-note"></p>
+      </div>
+      <p id="recap-error" role="alert" hidden></p>
       <div class="row"><span class="spacer"></span><button type="button" class="btn" id="recap-cancel">Cancel</button>
-      <button class="btn primary">Save details</button></div>
+      <button class="btn primary">Save recap</button></div>
     </form>
   </dialog>
   <dialog id="goal-dialog" class="goal-dialog">
@@ -155,11 +241,17 @@
 
   <dialog id="settings-dialog" class="goal-dialog settings-dialog">
     <form method="dialog">
-      <h3>Analysis</h3>
-      <p class="muted">Both are optional. Without them, suggestions come from crowd noise, motion and marked goal areas. Everything runs on this computer.</p>
+      <h3>Settings</h3>
+      <fieldset>
+        <legend>AI sign-ins</legend>
+        <p class="muted">For <b>Write</b> in the recap and the <b>Edit</b> box under the reel. Only text is sent (clip times, tags, detector notes), never footage. Logins stay where Claude Code and Codex keep them. A pasted key stays in this app’s memory until you quit.</p>
+        <div id="ai-rows" class="ai-rows"></div>
+        <div class="row"><button type="button" id="ai-refresh" class="btn small">Check again</button><span id="ai-status" class="muted small" aria-live="polite"></span></div>
+      </fieldset>
+      <p class="muted">The detector and AI review are optional. Without them, suggestions come from crowd noise, motion and marked goal areas. Both run on this computer.</p>
       <fieldset>
         <legend>Player detector</legend>
-        <p class="muted">Counts players near a marked goal and players bunched together, and ignores goal-box motion caused by someone right in front of the camera. Adds about 1–2 s per minute of footage. Re-analyse a recording to use it.</p>
+        <p class="muted">Counts players near a marked goal and players bunched together, and ignores goal-box motion caused by someone right in front of the camera. With a goal marked, it also follows the ball into that goal, which tags a goal and puts the clip’s moment where the ball went in. About 1–2 s per minute of footage, 3–5 s with a goal marked. Re-analyse a recording to use it.</p>
         <select id="detector-select">
           <option value="none">Off (crowd noise and motion only)</option>
           <option value="yolox">YOLOX-S (OpenCV Zoo, Apache-2.0)</option>
@@ -169,12 +261,16 @@
       </fieldset>
       <fieldset>
         <legend>AI review</legend>
-        <p class="muted">After analysis, shows the strongest suggestions to a vision model running in <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> on this computer. It labels each one (likely goal, save, near miss…), reorders them and proposes a trim. It never changes clips you have kept, skipped or edited.</p>
+        <p class="muted">After analysis, shows the strongest suggestions to a vision model running in <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> on this computer. It labels each one (likely goal, save, near miss…), checks whether players celebrate right after, reorders them and proposes a trim. About a minute per suggestion. It never changes clips you have kept, skipped or edited.</p>
         <label class="row"><input type="checkbox" id="review-enabled"> Review suggestions after analysis</label>
         <div class="row"><label for="review-model" class="muted">Model</label><input id="review-model" type="text" spellcheck="false"></div>
         <div class="row"><label for="review-endpoint" class="muted">Ollama</label><input id="review-endpoint" type="text" spellcheck="false"></div>
         <div class="row"><label for="review-max" class="muted">Suggestions to check</label><input id="review-max" type="number" min="1" max="20"></div>
         <div class="row"><button type="button" id="review-check" class="btn small">Check model</button><span id="review-status" class="muted small"></span></div>
+      </fieldset>
+      <fieldset>
+        <legend>Project</legend>
+        <div class="row"><button type="button" id="reset-btn" class="btn small danger" data-help="Start a fresh project. Your original video files stay on disk.">New project</button><span class="muted small">Clears clips, reel and exports from this workspace. Your videos stay on disk.</span></div>
       </fieldset>
       <div class="row">
         <span class="spacer"></span>
@@ -189,6 +285,7 @@
   <script src="/static/coach.js"></script>
   <script src="/static/match.js"></script>
   <script src="/static/timeline.js"></script>
+  <script src="/static/analytics.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/tooltips.js"></script>
 </body>

@@ -1,4 +1,4 @@
-"""Debug overlays: what the person detector saw at a moment."""
+"""Debug overlays: what the person detector saw at a moment, and the ball."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import numpy as np
 
 from .players import GOAL_MARGIN
 
-YELLOW, CYAN, WHITE, BLACK = (0, 220, 255), (255, 200, 0), (255, 255, 255), (0, 0, 0)
+YELLOW, CYAN, WHITE, BLACK, MAGENTA = (0, 220, 255), (255, 200, 0), (255, 255, 255), (0, 0, 0), (255, 0, 255)
 
 
 def label(img: np.ndarray, text: str, org: tuple[int, int], scale: float = 0.8) -> None:
@@ -18,7 +18,7 @@ def label(img: np.ndarray, text: str, org: tuple[int, int], scale: float = 0.8) 
 
 
 def draw(frame: np.ndarray, boxes: np.ndarray, goal_areas: list[dict] | None = None,
-         caption: str = "", show_scores: bool = False) -> np.ndarray:
+         caption: str = "", show_scores: bool = False, balls: np.ndarray | None = None) -> np.ndarray:
     out = frame.copy()
     h, w = out.shape[:2]
     thick = max(1, round(max(h, w) / 800))
@@ -32,6 +32,11 @@ def draw(frame: np.ndarray, boxes: np.ndarray, goal_areas: list[dict] | None = N
         cv2.rectangle(out, (int(x0), int(y0)), (int(x1), int(y1)), YELLOW, thick)
         if show_scores:
             label(out, f"{s:.2f}", (int(x0), max(12, int(y0) - 3)), 0.4)
+    for x0, y0, x1, y1, s in balls if balls is not None else []:
+        cx, cy = int((x0 + x1) / 2), int((y0 + y1) / 2)
+        cv2.circle(out, (cx, cy), max(6, int(max(x1 - x0, y1 - y0))), MAGENTA, thick + 1)
+        if show_scores:
+            label(out, f"ball {s:.2f}", (cx + 8, max(12, cy - 8)), 0.4)
     if caption:
         label(out, caption, (12, 34))
     return out

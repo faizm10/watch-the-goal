@@ -3,6 +3,7 @@ import hashlib
 import pytest
 
 from conftest import frame_at
+from watch_the_goal import director
 from watch_the_goal.app import App
 from watch_the_goal.export import ExportClip, ExportError, choose_layout, export_reel
 from watch_the_goal.media import probe
@@ -52,6 +53,42 @@ def test_mixed_phone_formats_export_to_one_mp4(media, tmp_path):
     assert after == before  # sources untouched
 
 
+def test_hype_export_matches_the_plan_length(media, tmp_path, monkeypatch):
+    info = probe(media["sixty"])
+    body = {
+        "id": "clip_goal", "start": 0.0, "end": info.duration, "anchor": 1.5,
+        "reasons": [], "source_id": "src",
+    }
+    src = {"info": {"fps": 60, "duration": info.duration}, "goal_areas": [], "calls": [
+        {"clip_id": "clip_goal", "label": "goal", "t": 1.5}]}
+    plan = director.build_plan(body, src, "hype")
+    for effect in plan["effects"]:
+        effect["on"] = True
+    expect = director.output_duration({**body, "plan": plan})
+    assert expect > info.duration  # slow motion and the freeze add time
+    before = media["sixty"].read_bytes()
+    out = tmp_path / "hype.mp4"
+    result = export_reel([
+        ExportClip(str(media["sixty"]), 0, info.duration, info.has_audio, info.width, info.height, plan=plan),
+    ], out, layout="landscape")
+    video, audio = (next(s for s in streams(out) if s["codec_type"] == t) for t in ("video", "audio"))
+    assert video["codec_name"] == "h264"
+    assert audio["codec_name"] == "aac" and int(audio["channels"]) == 2
+    assert result["duration"] == pytest.approx(expect, abs=0.1)
+    assert float(audio["duration"]) == pytest.approx(expect, abs=0.1)
+    assert media["sixty"].read_bytes() == before
+
+    def boom(*_a, **_k):
+        raise RuntimeError("encoder failed")
+
+    monkeypatch.setattr("watch_the_goal.export.render_directed", boom)
+    plain = tmp_path / "plain.mp4"
+    fallback = export_reel([
+        ExportClip(str(media["sixty"]), 0, info.duration, info.has_audio, info.width, info.height, plan=plan),
+    ], plain, layout="landscape")
+    assert fallback["duration"] == pytest.approx(info.duration, abs=0.1)
+
+
 def test_auto_layout_follows_most_footage(media):
     portrait = clip_for(media["portrait"])
     landscape = clip_for(media["sixty"], 0, 1)
@@ -84,3 +121,21 @@ def test_app_export_job_uses_reel_order(media, tmp_path):
     first = frame_at(out, 0.5)
     assert abs(first[first.shape[0] // 2, first.shape[1] // 2] - 120) < 15  # sixty first now
     assert app.project.exports[0]["name"] == job.result["name"]
+    # The export remembers what it was made from; any change makes it out of date.
+    signature = app.project.exports[0]["signature"]
+    assert signature == app.project.reel_signature("landscape")
+    assert signature != app.project.reel_signature("portrait")
+    first_id = app.project.reel()[0]["id"]
+    app.project.update_clip(first_id, start=app.project.clip(first_id)["start"] + 0.5)
+    assert app.project.reel_signature("landscape") != signature
+
+
+def test_reel_signature_ignores_recap_text_in_a_plain_cut(media, tmp_path):
+    app = App(tmp_path / "ws")
+    app.import_paths([str(media["sixty"])])
+    clip = app.project.reel()[0]
+    before = app.project.reel_signature()
+    clip["caption"] = "GOAL"  # not shown without the recap
+    assert app.project.reel_signature() == before
+    app.project.settings["template"] = "recap"
+    assert app.project.reel_signature() != before

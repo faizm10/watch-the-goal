@@ -32,7 +32,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from watch_the_goal.recap import REEL_TITLE_SECONDS, TITLE_SECONDS
+from watch_the_goal import director  # noqa: E402
+from watch_the_goal.recap import END_SECONDS, FADE_SECONDS, REEL_TITLE_SECONDS, TITLE_SECONDS  # noqa: E402
 from watch_the_goal.project import Project  # noqa: E402
 from watch_the_goal.vision.frames import sample_frames  # noqa: E402
 
@@ -79,7 +80,8 @@ def foreground(reel_frame: np.ndarray, src_w: int, src_h: int) -> np.ndarray:
 
 
 def match_time(reel: Path, t_reel: float, source: str, expected: float,
-               duration: float, crop: float | None = None, board: bool = False) -> tuple[float | None, bool, float]:
+               duration: float, crop: float | None = None, board: bool = False,
+               title: bool = False) -> tuple[float | None, bool, float]:
     """Source time whose frame best matches the reel at t_reel, whether the match
     is clear, and how different the best frame still is."""
     (_, rf), = sample_frames(str(reel), [t_reel])
@@ -97,7 +99,8 @@ def match_time(reel: Path, t_reel: float, source: str, expected: float,
         else:
             fg = small(foreground(rf, sf.shape[1], sf.shape[0]))
         delta = np.abs(fg - small(sf))
-        diffs.append(float((delta[14:] if board else delta).mean()))
+        top = 14 if title else 9 if board else 0
+        diffs.append(float(delta[top:].mean()))
         ts.append(t)
     if not diffs:
         return None, False, float("inf")
@@ -189,7 +192,12 @@ def main() -> int:
     checks["stream format: 30 fps, 48 kHz stereo"] = (abs(eval_rate(v["r_frame_rate"]) - 30) < .01
         and a is not None and a["sample_rate"] == "48000" and a["channels"] == 2)
     intro = TITLE_SECONDS if settings.get("template") == "recap" and settings.get("title") else 0
-    expected = intro + sum(c["end"] - c["start"] for c in clips)
+    template = settings.get("template")
+    style = settings.get("style", "none")
+    end = END_SECONDS if template in ("recap", "instagram") and settings.get("end_card") else 0
+    expected = intro + end + sum(director.played_length(c, style) for c in clips)
+    if template == "instagram":
+        checks["Instagram portrait output"] = (v["width"], v["height"]) == (1080, 1920)
     checks[f"duration: {total:.2f}s vs clips {expected:.2f}s"] = abs(total - expected) < 0.15
     if a is not None:
         va = abs(float(v["duration"]) - float(a["duration"]))
@@ -199,19 +207,24 @@ def main() -> int:
     rows = []
     for i, c in enumerate(clips, 1):
         s = sources[c["source_id"]]
-        d = c["end"] - c["start"]
-        for edge, t_reel, t_src in (("start", offset + INSET, c["start"] + INSET),
-                                    ("end", offset + d - INSET, c["end"] - INSET)):
+        d = director.played_length(c, style)
+        effects = (c.get("plan") or {}).get("effects") if style != "none" else []
+        timeline = director.timeline(c["end"] - c["start"], effects)
+        # Sample clear of recap fades plus two frames for timestamp rounding at joins.
+        inset = FADE_SECONDS + 2 * STEP if template in ("recap", "instagram") else INSET
+        inset = min(inset, d / 3)
+        for edge, elapsed in (("start", inset), ("end", d - inset)):
+            t_reel = offset + elapsed
+            t_src = c["start"] + director.source_at(timeline, elapsed)
             crop = c.get("crop")
-            if crop is not None and c.get("crop_end") is not None:
-                u = (t_src - c["start"]) / d
+            if template == "instagram" and crop is not None and c.get("crop_end") is not None:
+                u = elapsed / d
                 crop += (c["crop_end"] - crop) * u * u * (3 - 2 * u)
-            template = settings.get("template")
             board = template in ("recap", "instagram") and any(s.get("scoreboard", {}).values())
             title = (template == "instagram" and i == 1 and t_reel < REEL_TITLE_SECONDS
                      and settings.get("title"))
             got, clear, diff = match_time(args.reel, t_reel, s["path"], t_src, s["info"]["duration"],
-                                          crop, bool(board or title))
+                                          crop, board, bool(title))
             row = {"clip": i, "source": s["name"], "edge": edge, "reel_t": round(t_reel, 2),
                    "expected_source_t": round(t_src, 2), "matched_source_t": None if got is None else round(got, 2),
                    "clear": clear, "difference": round(diff, 1)}
@@ -225,7 +238,12 @@ def main() -> int:
                 continue
             checks[f"{name} (matched {got:.2f}s)"] = bool(abs(got - t_src) <= 0.15)
         if a is not None:
-            compare_audio(args.reel, offset, s, c, checks, notes)
+            if template == "instagram" and settings.get("music") and not s["info"]["has_audio"]:
+                notes.append(f"clip {i}: music over a silent source, sync not judged")
+            elif abs(d - (c["end"] - c["start"])) > .001:
+                notes.append(f"clip {i}: retimed sound, source sync not judged")
+            else:
+                compare_audio(args.reel, offset, s, c, checks, notes)
         offset += d
 
     picture_log = subprocess.run(

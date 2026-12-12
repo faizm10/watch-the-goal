@@ -2,8 +2,10 @@
 
 This module measures; it doesn't decide. For each candidate window it reports
 how many players were near a marked goal, how tightly players were bunched,
-and whether someone right in front of the lens was covering a goal box. The
-scoring in :mod:`watch_the_goal.detect` decides what that means.
+whether someone right in front of the lens was covering a goal box, and, when
+a goal is marked, whether the ball went into it (:mod:`.ball`, on a crop
+around that goal). The scoring in
+:mod:`watch_the_goal.detect` decides what that means.
 
 All counts are compared with the same recording's typical values, sampled
 across the whole file, so a crowded indoor dome and a quiet park aren't held
@@ -17,7 +19,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .detectors import PersonDetector
+from . import ball as ball_track
+from .detectors import EMPTY, PersonDetector
 from .frames import sample_frames, window_times
 
 WINDOW_BEFORE = 6.0  # seconds before the anchor to look at
@@ -36,6 +39,7 @@ class FrameDetections:
     width: int
     height: int
     boxes: np.ndarray  # (N, 5) x0, y0, x1, y1, score
+    balls: np.ndarray = field(default_factory=lambda: EMPTY)  # same layout, "sports ball"
 
 
 @dataclass
@@ -50,6 +54,7 @@ class PlayerEvidence:
     lens_blocked: bool = False
     frames: int = 0
     detections: list[FrameDetections] = field(default_factory=list, repr=False)
+    ball: ball_track.BallEvidence | None = None  # measured only when a goal is marked
 
     def to_dict(self) -> dict:
         return {
@@ -62,6 +67,7 @@ class PlayerEvidence:
             "bunch_typical": round(self.bunch_typical, 2),
             "lens_blocked": self.lens_blocked,
             "frames": self.frames,
+            "ball": self.ball.to_dict() if self.ball else None,
         }
 
 
@@ -110,11 +116,26 @@ def lens_blocked(boxes: np.ndarray, area: dict, width: int, height: int) -> bool
     return False
 
 
-def detect_frames(path: str, times: list[float], detector: PersonDetector) -> list[FrameDetections]:
+def detect_frames(path: str, times: list[float], detector: PersonDetector,
+                  ball_times: list[float] | None = None, ball_crops: list[dict] | None = None) -> list[FrameDetections]:
+    """People at ``times``; balls at ``ball_times``, looked for only in a crop around each of ``ball_crops``.
+    One decode pass covers both."""
+    people_at, ball_at = set(times), set(ball_times or [])
     out = []
-    for t, frame in sample_frames(path, times):
+    for t, frame in sample_frames(path, sorted(people_at | ball_at)):
         h, w = frame.shape[:2]
-        out.append(FrameDetections(t, w, h, detector.detect(frame)))
+        boxes = detector.detect(frame) if t in people_at else EMPTY
+        found = []
+        if t in ball_at:
+            for area in ball_crops or []:
+                x0, y0, x1, y1 = ball_track.crop(area, w, h)
+                b = detector.detect_balls(frame[y0:y1, x0:x1])
+                if len(b):
+                    b = b.copy()
+                    b[:, [0, 2]] += x0
+                    b[:, [1, 3]] += y0
+                    found.append(b)
+        out.append(FrameDetections(t, w, h, boxes, np.concatenate(found) if found else EMPTY))
     return out
 
 
@@ -133,8 +154,12 @@ def measure(
     goal_areas: list[dict] | None = None,
     area_labels: list[str] | None = None,
     progress=None,
+    ball_areas: list[list[int]] | None = None,
 ) -> tuple[list[PlayerEvidence], dict]:
-    """Player evidence for each anchor, plus timing and typical levels."""
+    """Player evidence for each anchor, plus timing and typical levels.
+
+    ``ball_areas[i]`` lists the goal areas (indices into ``goal_areas``) to
+    follow the ball into around ``anchors[i]``; empty or None skips the ball."""
     goal_areas = goal_areas or []
     area_labels = area_labels or [f"goal area {i + 1}" for i in range(len(goal_areas))]
     t0 = time.time()
@@ -146,10 +171,23 @@ def measure(
         progress(0.1)
 
     results = []
+    ball_frames = 0
     for i, anchor in enumerate(anchors):
         times = window_times(max(0.0, anchor - WINDOW_BEFORE), min(duration, anchor + WINDOW_AFTER), WINDOW_FPS)
-        frames = detect_frames(path, times, detector)
+        areas = [k for k in (ball_areas[i] if ball_areas else []) if 0 <= k < len(goal_areas)]
+        ball_times = (window_times(max(0.0, anchor - ball_track.BALL_BEFORE),
+                                   min(duration, anchor + ball_track.BALL_AFTER), ball_track.BALL_FPS)
+                      if areas and hasattr(detector, "detect_balls") else [])
+        every = detect_frames(path, times, detector, ball_times, [goal_areas[k] for k in areas])
+        # Player evidence keeps its own one-per-second frames, so it reads the same with or without the ball.
+        wanted = set(times)
+        frames = [f for f in every if f.t in wanted]
         ev = PlayerEvidence(near_goal_typical=near_typ, bunch_typical=bunch_typ, frames=len(frames), detections=frames)
+        if ball_times:
+            ball_set = set(ball_times)
+            ev.ball = ball_track.measure([(f.t, f.balls, f.width, f.height) for f in every if f.t in ball_set],
+                                        [goal_areas[k] for k in areas], [area_labels[k] for k in areas])
+            ball_frames += len(ball_set)
         for f in frames:
             for a, label in zip(goal_areas, area_labels, strict=True):
                 count = near_goal(f.boxes, a, f.width, f.height)
@@ -166,6 +204,8 @@ def measure(
             progress(0.1 + 0.9 * (i + 1) / max(1, len(anchors)))
     stats = {
         "frames": len(baseline) + sum(r.frames for r in results),
+        "ball_frames": ball_frames,
+        "ball_into_goal": sum(1 for r in results if r.ball and r.ball.into_goal_t is not None),
         "seconds": round(time.time() - t0, 2),
         "near_goal_typical": near_typ,
         "bunch_typical": bunch_typ,
