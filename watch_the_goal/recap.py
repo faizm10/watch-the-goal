@@ -7,11 +7,12 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 TITLE_SECONDS = 2
+REEL_TITLE_SECONDS = 1.8
 END_SECONDS = 3
 FADE_SECONDS = 0.25  # dip to black between recap segments
 # A caption slides in from the left and fades, shortly after its clip starts.
 CAPTION_IN, CAPTION_EASE, CAPTION_HOLD = 0.4, 0.35, 4.0
-KINDS = ("title", "board", "caption", "end")
+KINDS = ("title", "reel-title", "board", "caption", "end")
 FONT = Path(__file__).parent / "assets" / "Barlow-SemiBold.ttf"
 
 
@@ -68,12 +69,14 @@ def artwork(kind: str, size: tuple[int, int], text: str) -> bytes:
         draw.rectangle((margin, top + 9, margin + 6, bottom - 9), fill="#42de93")
         draw.text((margin + 2 * pad, (top + bottom) / 2), text, font=font, anchor="lm", fill="#f4f6ef")
     elif text:
-        font = _font(draw, text, round(unit * .036), max_width)
+        action = kind == "reel-title"
+        font = _font(draw, text, round(unit * (.054 if action else .036)), max_width)
         right = margin + 2 * pad + draw.textlength(text, font=font)
-        bottom = margin + round(unit * .066)
-        draw.rounded_rectangle((margin, margin, right, bottom), radius=8, fill="#101e1a")
-        draw.rectangle((margin, margin + 7, margin + 4, bottom - 7), fill="#42de93")
-        draw.text((margin + pad, (margin + bottom) / 2), text, font=font, anchor="lm", fill="#f4f6ef")
+        top = round(h * .15) if action else margin
+        bottom = top + round(unit * (.088 if action else .066))
+        draw.rounded_rectangle((margin, top, right, bottom), radius=8, fill="#101e1a")
+        draw.rectangle((margin, top + 7, margin + 4, bottom - 7), fill="#42de93")
+        draw.text((margin + pad, (top + bottom) / 2), text, font=font, anchor="lm", fill="#f4f6ef")
     buf = BytesIO()
     image.save(buf, format="PNG")
     return buf.getvalue()

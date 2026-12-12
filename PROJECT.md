@@ -63,8 +63,23 @@ score, because it has no calibrated way to produce one.
    (`GOAL · 47'`), fades between clips, and an end card. **Titles** edits
    them. **Write** drafts the words (offline from tags and detection, or
    optionally Claude, OpenAI or Gemini). **Cut** is the footage on its own.
-7. **Export.** Pick **Style** (Off, Cinema, Hype) and **Shape** (Auto, 16:9,
-   9:16, 1:1) from the two dropdowns under the reel. One
+7. **Instagram** is a third choice beside Cut and Recap. Choose **Feature play**
+   on a clip to make it the finish. Set a target (12–90 seconds, initially 32)
+   and **Build Reel**. The builder uses ranked suggestions and automatically
+   included phones. It normally fits up to four plays, with a short opening
+   when there is room and the strongest goal or featured play last. It can
+   finish early. Explicit keeps, skips, removals, trims and edited effects
+   take priority over the duration and clip count. Rebuild uses the original
+   windows of automatic cuts. **Undo** restores the previous cut in one step.
+   **Details** edits the words, scores and optional local music.
+8. **Analytics** opens a clickable filmstrip of the cut in playback order.
+   It shows source time, rendered time and time added by cards or effects.
+   Filter the clip list by recording, decision and tag to compare lengths,
+   totals and averages. Select a frame or row to edit the clip. Your calls
+   and walkthrough answers take precedence over detected tags. All counts
+   come from the open project in the browser.
+9. **Export.** Pick **Style** (Off, Cinema, Hype) and **Shape** (Auto, 16:9,
+   9:16, 1:1) from the two dropdowns under the reel. Instagram locks 9:16. One
    button does it all: **Export** shows its progress while rendering, the
    file downloads by itself when done, and the button then reads
    **Download 3m 18s** until the clips, style, shape or recap change, when it
@@ -189,6 +204,7 @@ watch_the_goal/          the package
   app.py                 services shared by the server and CLI; jobs
   server.py              JSON API, static files, Range for <video>
   project.py             sources, clips, reel order; project.json
+  story.py               opening, supporting plays and finish for Instagram
   jobs.py                background work with pollable progress
   media.py               ffprobe/ffmpeg: probe, frame grab, preview proxy
   signals.py             loudness, motion, goal-box motion, camera pan
@@ -201,8 +217,8 @@ watch_the_goal/          the package
   chat.py                Claude or ChatGPT edits the reel from a text list of clips
   recap.py               PNG title, scoreboard, caption, end-card artwork
   export.py              per-clip normalise, optional directed render, recap overlays, concat to MP4
-  vision/                person detectors, player evidence, ball into goal, model downloads
-  static/                index.html, app.js, style.css
+  vision/                detectors, player evidence, ball into goal, subject framing, model downloads
+  static/                index.html, app.js, composition.js, analytics.js, style.css
 tests/                   pytest; fixtures are tiny videos built with FFmpeg
 scripts/                 demo render, eval, labelling, Playwright e2e
 docs/                    DETECTION.md, DIRECTOR.md, BENCHMARKS.md, screenshot
@@ -266,7 +282,7 @@ Default workspace: `~/WatchTheGoal`.
 - `sources[]` — imported recordings
 - `clips[]` and `order[]` — clips in reel order
 - `exports[]` — finished MP4s
-- `settings` — template, title, end card, layout, style (`none`, `cinematic`, `hype`), detector, AI review config
+- `settings` — template, title, end card, music path, featured clip ID, layout, style (`none`, `cinematic`, `hype`), detector, AI review config
 
 A **source**:
 
@@ -300,7 +316,8 @@ A **clip**:
 | `suggested_trim` | optional AI-proposed longer window |
 | `rank` | 1 = strongest suggestion in that recording |
 | `review` | AI verdict, or null |
-| `caption`, `crop` | recap caption; optional framing crop |
+| `caption`, `crop`, `crop_end` | caption and optional horizontal framing positions from 0 to 1. A null crop fits the shot. Instagram uses the endpoint for a pan. |
+| `selection_edited`, `story_original` | explicit status choice and original start/end for automatic story cuts. Optional on older projects. |
 | `plan` | optional edit plan `{style, effects, edited_effects}`. Missing on old projects. An effect is `{id, type, reason, edited, on, ...}` with times in seconds from the clip start. Types: `speed`, `freeze`, `zoom`, `text`. |
 
 Undo keeps up to 60 snapshots. Importing the same path twice is a no-op.
@@ -529,6 +546,16 @@ Templates:
 - **recap** — opening title, scoreboards, animated captions, fades between
   clips, end card. Artwork is local PNG from `recap.py` (Pillow), composited
   by FFmpeg. The player and the export share that artwork via `GET /api/artwork`.
+- **instagram** — 1080 × 1920, regardless of the saved shape. The title
+  overlays the first play for up to 1.8 s. Scoreboards, captions, fades
+  and the optional three-second end card use the recap pipeline. The full
+  shot fits over blurred fill unless a crop is set. **Pan** eases between
+  start and end crop positions on the rendered clock. **Follow subject**
+  tracks a first-frame point on wide shots up to 24 s using local optical
+  flow. If the track is unreliable or cannot fit one pan, the shot stays
+  wide. Preview plays match sound. Export can loop a local music file,
+  line it up with nearby beats and duck it under loud match sound. The
+  original shape returns when switching to Cut or Recap.
 
 Styles sit beside the template. `none` leaves the picture alone and uses
 the same encode path as before. `cinematic` and `hype` render each clip's
@@ -606,7 +633,10 @@ responses support HTTP Range so `<video>` can seek.
 | `/api/clips/<id>/plan` | rebuild that clip's edit plan, keeping effects the user edited |
 | `/api/clips/<id>/proposal` | AI suggested trim for one request |
 | `/api/undo` | pop one history snapshot |
-| `/api/recap` | save template, title, end card, scoreboards, captions |
+| `/api/recap` | save template, title, end card, scoreboards, captions and optional local `music` path for Instagram |
+| `/api/reel/feature` | `{clip_id}` pins a finish for the next build. Null clears the pin. |
+| `/api/reel/instagram` | `{target?}` builds the cut, default 32 seconds, range 12–90 |
+| `/api/clips/<id>/follow` | `{x,y}` in the full first frame, both 0–1. Returns `tracked` and saves a reliable pan. |
 | `/api/chat` | `{provider, message}` Claude or ChatGPT edits the reel; applied and saved |
 | `/api/reel/draft` | `{provider, key?, model?}` draft text; does not save |
 | `/api/ai/key` | `{provider, key}` hold an API key in memory for this session; blank forgets it |
@@ -620,7 +650,7 @@ responses support HTTP Range so `<video>` can seek.
 
 ### PATCH
 
-`/api/clips/<id>` — `start`, `end`, `status`, `apply_trim`, `crop`, `expected`, `effects` (marks each changed effect `edited`).
+`/api/clips/<id>` — `start`, `end`, `status`, `apply_trim`, `crop`, `crop_end`, `expected`, `effects` (marks each changed effect `edited`).
 
 ### DELETE
 
@@ -633,7 +663,8 @@ The three `/api/ai/*` calls need a JSON body and refuse a request whose
 
 Each export record in `project.json` has a `signature`: a hash of what the
 export read (kept clips in order with trims, framing and plans, style,
-shape, and the recap text when Recap is on). `/api/state` gives the current
+effective shape, title and captions when enabled, plus the pan, music path
+and music modification time for Instagram). `/api/state` gives the current
 one as `reel_signature`; when they match, the export button offers the
 download.
 
@@ -659,7 +690,7 @@ Three columns:
   Scrub tip shows a frame.
 - **Reel** — a length bar, Fill, and one row per clip: a frame, its tag
   and its time. Drag to reorder. Move and remove appear when the pointer
-  is on a row. Cut and Recap stay at the top. Three rows stay pinned at the
+  is on a row. Cut, Recap, Instagram and Analytics stay at the top. Three rows stay pinned at the
   bottom: Style and Shape dropdowns; the chat box with a Claude/ChatGPT
   switch at its start; Play and one Export button (progress, then Download).
   Suggestions and the walkthrough (saved as `feedback.md`)
@@ -691,7 +722,8 @@ ffmpeg-essentials.
 UI browser test (needs the `e2e` group and Playwright):
 
 ```sh
-uv run --group e2e python scripts/e2e_ui.py
+uv run python scripts/make_demo.py --quick
+uv run --group e2e python scripts/e2e_ui.py demo/footage/sunday_match_wide.mp4 demo/footage/phone* --goal 70 --instagram --out bench/e2e/instagram
 ```
 
 The workspace rule for this repo (`AGENTS.md`) says: use `uv run pytest -q`
@@ -736,7 +768,8 @@ reported separately. See `CONTRIBUTING.md`.
 - **demo**: render synthetic footage, `eval_detection.py` with and without
   goal areas, `demo_reel.py`
 - **e2e**: Playwright on the real UI — baseline with no models, AI review
-  enabled but unreachable (fallback), recap in landscape and portrait
+  enabled but unreachable (fallback), recap in landscape and portrait,
+  Instagram with analytics filters, moving crop and playback
 
 Pull requests: open against `main`. Once GitHub assigns a number, title is
 `(#<PR number>) : <short description>`. Merge or squash commit subject uses
@@ -771,7 +804,15 @@ the same form so the commit on main links back. See `AGENTS.md`.
 tags and re-tune, auto-fill, match trim, timeline, match recap, MP4 export,
 optional YOLOX / RF-DETR and Ollama review.
 
-**Unreleased** (on main after 0.1.0):
+**Unreleased** (after 0.1.0):
+
+- Reimporting a phone video while its preview is pending reuses the running
+  job so two encoders cannot overwrite each other's work.
+- Instagram builds an undoable portrait story around a featured finish,
+  with an opening overlay, optional subject tracking, adjustable pan and
+  a local music mix. Existing templates keep their saved shape.
+- Reel analytics adds a timed filmstrip, duration breakdown and filters by
+  recording, decision and tag. Jump from a result to its clip.
 
 - Celebration check in AI review (a "yes" makes a likely goal).
 - Reel panel: edit, remove, add a clip at the playhead.
@@ -787,7 +828,9 @@ optional YOLOX / RF-DETR and Ollama review.
 - A chat on the reel asks Claude or ChatGPT to trim, move the hold,
   keep or drop clips, set the style, write a caption, set the scoreboard,
   opening title and end card, and aim the zoom at
-  the left goal, the right goal, or the other end. A caption or score turns Recap on. The same logins are used.
+  the left goal, the right goal, or the other end. Chat can switch templates.
+  A caption or score turns Recap on for a plain cut and keeps Instagram
+  active. The same logins are used.
   Only the clip list is sent. Edits are applied and saved, so the export holds that frame.
 - Each suggestion is tagged from its evidence: shot, chance, buildup, and
   goal only when AI review sees a celebration. A foul or an assist is not

@@ -22,12 +22,13 @@ import time
 import uuid
 from pathlib import Path
 
-from . import director
+from . import director, story
 from .detect import (
     MAX_CLIP, POST_ROLL, PRE_ROLL, Moment, clamp_window, fit_window, kinds_from_reasons,
     merge_overlapping, suggestion_tags,
 )
 from .media import MediaInfo
+from .recap import END_SECONDS
 from .review import DEFAULTS as REVIEW_DEFAULTS
 
 LONG_RECORDING_SECONDS = 120.0
@@ -72,6 +73,7 @@ class Project:
         self.order: list[str] = []
         self.exports: list[dict] = []
         self.settings = {"template": "plain", "title": "", "end_card": "", "layout": "auto", "style": "none",
+                         "music": "", "featured_clip": None,
                          "pre_roll": PRE_ROLL, "post_roll": POST_ROLL,
                          "detector": "none", "ai_review": dict(REVIEW_DEFAULTS)}
         self.history = deque(maxlen=60)
@@ -105,7 +107,8 @@ class Project:
         # Suggestions from before clips were capped at MAX_CLIP, unless the user trimmed them.
         durations = {s["id"]: s["info"]["duration"] for s in self.sources}
         for c in self.clips.values():
-            if (c["origin"] == "detected" and not c["edited"] and c.get("anchor") is not None
+            if (c["origin"] == "detected" and not c["edited"] and not c.get("story_original")
+                    and c.get("anchor") is not None
                     and c["end"] - c["start"] > MAX_CLIP and c["source_id"] in durations):
                 c["start"], c["end"] = fit_window(c["start"], c["end"], c["anchor"], durations[c["source_id"]])
             plan = c.get("plan")
@@ -138,7 +141,7 @@ class Project:
         with self.lock:
             self.sources, self.clips, self.order, self.exports = [], {}, [], []
             self.history.clear()
-            self.settings.update(template="plain", title="", end_card="", style="none")
+            self.settings.update(template="plain", title="", end_card="", style="none", music="", featured_clip=None)
             self.save()
 
     # ------------------------------------------------------------- sources
@@ -185,6 +188,8 @@ class Project:
             for cid in [c for c in self.order if self.clips[c]["source_id"] == source_id]:
                 self.order.remove(cid)
                 del self.clips[cid]
+            if self.settings.get("featured_clip") not in self.clips:
+                self.settings["featured_clip"] = None
             self.save()
 
     def set_play(self, source_id: str, play: dict | None) -> dict:
@@ -294,13 +299,22 @@ class Project:
             before = (clip["start"], clip["end"])
             if "expected" in fields and list(before) != fields["expected"]:
                 raise ProjectError("This clip changed. Request a new proposal.")
-            if "crop" in fields:
-                crop = fields["crop"]
-                if crop is not None and (not isinstance(crop, (int, float)) or not 0 <= crop <= 1):
-                    raise ProjectError("Crop position must be between 0 and 1.")
-                clip["crop"] = crop
+            if "crop" in fields or "crop_end" in fields:
+                for key in ("crop", "crop_end"):
+                    if key not in fields:
+                        continue
+                    crop = fields[key]
+                    if crop is not None and (isinstance(crop, bool) or not isinstance(crop, (int, float))
+                                             or not 0 <= crop <= 1):
+                        raise ProjectError("Crop position must be between 0 and 1.")
+                    clip[key] = crop
+                if clip.get("crop") is None:
+                    if fields.get("crop_end") is not None:
+                        raise ProjectError("Choose a starting crop before setting a pan.")
+                    clip["crop_end"] = None
                 clip["edited"] = True
             if "status" in fields:
+                clip["selection_edited"] = True
                 if fields["status"] not in STATUSES:
                     raise ProjectError(f"Status must be one of {', '.join(STATUSES)}")
                 clip["status"] = fields["status"]
@@ -324,6 +338,8 @@ class Project:
             after = (clip["start"], clip["end"])
             if before != after:
                 director.follow_trim(clip, src, self.settings.get("style") or "none", before[0])
+            if fields.get("status") in ("skipped", "candidate") and self.settings.get("featured_clip") == clip_id:
+                self.settings["featured_clip"] = None
             original.update(clip)
             if plan_before is not None and plan_before != clip.get("plan"):
                 self.history.append(("plan", clip_id, plan_before, copy.deepcopy(clip.get("plan"))))
@@ -488,6 +504,28 @@ class Project:
                     for c in still:
                         self.clips[c]["status"] = before[c]
                 else:
+                    if kind == "story":
+                        changed, before = before
+                        for key, saved in changed.items():
+                            current = self.clips.get(key)
+                            if not current or current.get("selection_edited") != saved.get("selection_edited"):
+                                continue
+                            if any(current.get(k) != after[key].get(k) for k in ("status", "start", "end")):
+                                continue
+                            old_start = current["start"]
+                            for k in ("status", "start", "end", "story_original"):
+                                if k in saved:
+                                    current[k] = saved[k]
+                                else:
+                                    current.pop(k, None)
+                            if current.get("plan") != after[key].get("plan"):
+                                # The user changed style or effects after building.
+                                director.follow_trim(current, self.source(current["source_id"]),
+                                                     self.settings["style"], old_start)
+                            elif "plan" in saved:
+                                current["plan"] = saved["plan"]
+                            else:
+                                current.pop("plan", None)
                     # Preserve newly added clips and ignore clips since deleted.
                     present = set(before).intersection(self.order)
                     restored = iter(i for i in before if i in present)
@@ -515,6 +553,8 @@ class Project:
         with self.lock:
             clip = self.clip(clip_id)
             del self.clips[clip_id]
+            if self.settings.get("featured_clip") == clip_id:
+                self.settings["featured_clip"] = None
             self.order.remove(clip_id)
             # The call still says what happened at that moment.
             for call in self.source(clip["source_id"]).get("calls", []):
@@ -648,6 +688,7 @@ class Project:
                      and self.clips[cid]["origin"] == "detected"
                      and self.clips[cid]["status"] == "candidate"
                      and not self.clips[cid]["edited"]
+                     and cid != self.settings.get("featured_clip")
                      and not director.has_user_edits(self.clips[cid])]
             for cid in stale:
                 self.order.remove(cid)
@@ -703,6 +744,45 @@ class Project:
             left = sum(1 for c in pool if c["status"] == "candidate")
             return {"kept": kept, "seconds": round(total, 1), "left": left}
 
+    def feature_clip(self, clip_id: str | None) -> None:
+        with self.lock:
+            if clip_id is not None and self.clip(clip_id)["status"] == "skipped":
+                raise ProjectError("Keep this play before featuring it.")
+            self.settings["featured_clip"] = clip_id
+            self.save()
+
+    def instagram_story(self, target: float) -> dict:
+        if isinstance(target, bool) or not isinstance(target, (int, float)) or not 12 <= target <= 90:
+            raise ProjectError("Instagram Reel target must be between 12 and 90 seconds.")
+        with self.lock:
+            updates, ids = story.build([self.clips[key] for key in self.order], self.sources, self.settings, target)
+            before, after = {}, {}
+            style = self.settings["style"]
+            for key, update in updates.items():
+                clip = self.clips[key]
+                if all(clip.get(k) == v for k, v in update.items()):
+                    continue
+                before[key] = copy.deepcopy(clip)
+                clip.update(update)
+                if not clip.get("story_original"):
+                    clip.pop("story_original", None)
+                if (clip["start"], clip["end"]) != (before[key]["start"], before[key]["end"]):
+                    director.follow_trim(clip, self.source(clip["source_id"]), style, before[key]["start"])
+                after[key] = copy.deepcopy(clip)
+            slots = iter(ids)
+            order = [next(slots) if self.clips[k]["status"] == "kept" else k for k in self.order]
+            reordered = order != self.order
+            if before or reordered:
+                self.history.append(("story", None, (before, self.order.copy()), after))
+                self.order = order
+                self.save()
+            total = sum(director.played_length(c, style) for c in self.reel())
+            if ids and self.settings.get("end_card"):
+                total += END_SECONDS
+            return {"kept": [k for k in ids if k in before], "seconds": round(total, 1),
+                    "left": sum(c["status"] == "candidate" for c in self.clips.values()),
+                    "reordered": reordered, "changed": bool(before or reordered)}
+
     def reel(self) -> list[dict]:
         return [self.clips[cid] for cid in self.order if self.clips[cid]["status"] == "kept"]
 
@@ -712,13 +792,18 @@ class Project:
         An export whose signature differs from the current one is out of date."""
         with self.lock:
             st = self.settings
-            recap = st.get("template") == "recap"
+            instagram = st.get("template") == "instagram"
+            recap = instagram or st.get("template") == "recap"
+            if instagram:
+                layout = "portrait"
             style = st.get("style") or "none"
             sources = {s["id"]: s for s in self.sources}
             clips = []
             for c in self.reel():
                 row = {"id": c["id"], "source": c["source_id"], "start": c["start"], "end": c["end"],
                        "crop": c.get("crop")}
+                if instagram:
+                    row["crop_end"] = c.get("crop_end")
                 if recap:
                     row["caption"] = c.get("caption", "")
                     row["board"] = sources.get(c["source_id"], {}).get("scoreboard", {})
@@ -730,6 +815,14 @@ class Project:
                 "title": st.get("title", "") if recap else "", "end": st.get("end_card", "") if recap else "",
                 "clips": clips,
             }
+            if instagram:
+                music = st.get("music", "")
+                payload.update(template="instagram", music=music)
+                if music:
+                    try:
+                        payload["music_mtime"] = Path(music).stat().st_mtime_ns
+                    except OSError:
+                        payload["music_mtime"] = None
         return hashlib.sha1(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
     def add_export(self, record: dict) -> None:

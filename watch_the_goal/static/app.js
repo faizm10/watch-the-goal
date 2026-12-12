@@ -133,7 +133,19 @@ function schedulePoll() {
 // ---------------------------------------------------------------------------
 // Rendering
 
+const isInstagram = () => data.settings.template === "instagram";
+const hasTitles = () => data.settings.template === "recap" || isInstagram();
+
+function reelTiming() {
+  const items = reel();
+  const intro = items.length && data.settings.template === "recap" && data.settings.title ? 2 : 0;
+  const end = items.length && hasTitles() && data.settings.end_card ? 3 : 0;
+  const total = items.reduce((sum, c) => sum + playedLen(c), intro + end);
+  return { items, intro, end, total };
+}
+
 function render() {
+  if (followClip && (followClip !== sel.clipId || !isInstagram() || clipById(followClip)?.crop != null)) cancelFollow();
   shapeForPreview = outputLayout();
   renderSources();
   renderTimeline();
@@ -148,7 +160,9 @@ function render() {
   $("undo-btn").disabled = !data.can_undo;
   $("template-select").value = data.settings.template || "plain";
   $("style-select").value = data.settings.style || "none";
-  $("layout-select").value = data.settings.layout || "auto";
+  $("layout-select").disabled = isInstagram();
+  $("layout-select").value = isInstagram() ? "portrait" : data.settings.layout || "auto";
+  if ($("analytics").open) renderAnalytics();
   paintLook();
   paintWriters();
   if (typeof renderWalk === "function") renderWalk();
@@ -178,8 +192,11 @@ function renderSources() {
         status = `<div class="status" title="${esc(a.used.join(", "))}">${cand ? `${cand} moments` : "No clear moments"}</div>`;
         for (const note of a.notes || []) status += `<div class="status err">${esc(note)}</div>`;
       } else {
-        const trim = clips.find((c) => c.suggested_trim);
-        status = `<div class="status">Included whole${trim ? " · trim suggested" : ""}</div>`;
+        const phone = clips.find(c => c.origin === "short-clip");
+        const label = phone?.status === "kept"
+          ? (clipLen(phone) < info.duration - .01 ? `In reel · ${fmtDur(playedLen(phone))}` : "Included whole")
+          : (phone?.status === "skipped" ? "Skipped" : "Outside reel");
+        status = `<div class="status">${label}${phone?.suggested_trim ? " · trim suggested" : ""}</div>`;
       }
     } else if (a.status === "error" || a.status === "interrupted") {
       status = `<div class="status err">${esc(a.message || "Analysis failed")}</div>`;
@@ -397,6 +414,7 @@ function renderEditor() {
       ${suggestHtml(c)}
       <span class="spacer"></span>
       <button class="btn small" data-act="play-clip" data-help="Play just the selected clip from its In point to its Out point.">↻ Replay range</button>
+      ${isInstagram() && c.status !== "skipped" ? `<button class="btn small" data-act="feature" aria-pressed="${data.settings.featured_clip === c.id}" data-help="Close with this play the next time you build the reel.">${data.settings.featured_clip === c.id ? "Featured play" : "Feature play"}</button>` : ""}
       <button class="btn small keep ${c.status === "kept" ? "on" : ""}" data-act="keep" data-help="Add this clip to the reel (K).">✓ Keep</button>
       <button class="btn small skip ${c.status === "skipped" ? "on" : ""}" data-act="skip" data-help="Leave this clip out of the reel (X).">Skip</button>
       ${c.origin !== "short-clip" ? `<button class="btn small ghost danger" data-act="delete" title="Delete this clip">Delete</button>` : ""}
@@ -434,7 +452,10 @@ function renderEditor() {
     ${trimHtml}${editControls(c)}
     ${outputLayout() === "portrait" ? `<div class="framing"><label>Vertical framing
       <select id="frame-mode"><option value="fit">Fit full shot</option><option value="crop" ${c.crop != null ? "selected" : ""}>Crop to fill</option></select></label>
-      ${c.crop != null ? `<label>Position <input id="crop-position" type="range" min="0" max="100" value="${Math.round(c.crop * 100)}"></label>` : ""}</div>` : ""}`;
+      ${isInstagram() && c.crop == null && s.info.width > s.info.height && clipLen(c) <= 24 ? `<button class="btn small" data-act="follow" data-help="Click a player or the ball on the first frame. The shot stays wide when the track cannot be followed reliably.">Follow subject</button>` : ""}
+      ${c.crop != null ? `<label>${!isInstagram() || c.crop_end == null ? "Position" : "Start position"} <input id="crop-position" type="range" min="0" max="100" value="${Math.round(c.crop * 100)}"></label>
+        ${isInstagram() ? `<label><input id="crop-pan" type="checkbox" ${c.crop_end != null ? "checked" : ""}> Pan</label>` : ""}
+        ${isInstagram() && c.crop_end != null ? `<label>End position <input id="crop-end" type="range" min="0" max="100" value="${Math.round(c.crop_end * 100)}"></label>` : ""}` : ""}</div>` : ""}`;
   if (focusSelector) ed.querySelector(focusSelector)?.focus({preventScroll: true});
   layoutZoom(c, s);
 }
@@ -470,14 +491,18 @@ function layoutZoom(c, s) {
 
 function renderReel() {
   if (dragging) return;
-  const items = reel();
-  const recap = items.length && data.settings.template === "recap";
-  const total = items.reduce((a, c) => a + playedLen(c), (recap && data.settings.title ? 2 : 0) + (recap && data.settings.end_card ? 3 : 0));
-  const scale = Math.max(90, total * 1.1);
+  const { items, total } = reelTiming();
+  const instagram = isInstagram();
+  $("auto-btn").hidden = $("auto-target").hidden = instagram;
+  $("instagram-controls").hidden = !instagram;
+  $("instagram-build").disabled = !data.clips.some(c => c.status !== "skipped");
+  const target = instagram ? $("instagram-length").valueAsNumber || 32 : 60;
+  const scale = Math.max(target * 1.5, total * 1.1);
   $("meter").innerHTML = `
     <div class="total">${items.length ? fmtDur(total) : "0:00"}</div>
-    <div class="bar" title="The band is 30–60 seconds"><div class="band" style="left:${(30 / scale) * 100}%;width:${(30 / scale) * 100}%"></div>
-      <div class="fill ${total > 60 ? "over" : ""}" style="width:${Math.min(100, (total / scale) * 100)}%"></div></div>`;
+    <div class="bar" title="${instagram ? "Target " + target + " seconds" : "The band is 30–60 seconds"}">
+      <div class="band" style="left:${((instagram ? target : 30) / scale) * 100}%;width:${(instagram ? 0 : 30 / scale) * 100}%"></div>
+      <div class="fill ${total > target ? "over" : ""}" style="width:${Math.min(100, total / scale * 100)}%"></div></div>`;
   const moveFocus = document.activeElement.closest("[data-move]");
   const focusId = moveFocus?.closest(".reel-item")?.dataset.clip;
   const playingId = reelQueue ? reelQueue.ids[reelQueue.index] : null;
@@ -486,7 +511,7 @@ function renderReel() {
       const s = srcById(c.source_id);
       return `<li class="reel-item ${c.id === sel.clipId ? "sel" : ""} ${c.id === playingId ? "playing" : ""}" draggable="true" data-clip="${c.id}" title="Drag to reorder">
         <img src="${frameUrl(s.id, Math.min(c.anchor ?? c.start + clipLen(c) / 2, s.info.duration - 0.1), 160)}" alt="">
-        <div class="t"><div>${suggestHtml(c)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)}</div>${recap && c.caption ? `<div class="cap">“${esc(c.caption)}”</div>` : ""}</div>
+        <div class="t"><div>${instagram && data.settings.featured_clip === c.id ? '<span class="kind">Featured</span> ' : ""}${suggestHtml(c)}</div><div class="s">${fmt(c.start, false)}–${fmt(c.end, false)}</div>${hasTitles() && c.caption ? `<div class="cap">“${esc(c.caption)}”</div>` : ""}</div>
         <div class="ctl"><button data-move="-1" aria-label="Move up">▲</button><button data-move="1" aria-label="Move down">▼</button><button data-reel="remove" aria-label="Remove from reel">✕</button></div>
       </li>`;
     }).join("")
@@ -588,13 +613,18 @@ async function sendChat(e) {
 
 function paintLook() {
   const template = $("template-select").value || "plain";
-  $("details-btn").hidden = template !== "recap";
+  $("details-btn").hidden = template === "plain";
+  $("details-btn").textContent = template === "instagram" ? "Details" : "Titles";
   for (const b of document.querySelectorAll("[data-look]")) b.setAttribute("aria-pressed", String(b.dataset.look === template));
 }
 
 function editClip(id) {
   stopReel();
   selectClip(id);
+  if (isInstagram()) {
+    document.querySelector(".monitor").scrollIntoView({ block: "start" });
+    return;
+  }
   const ed = $("editor");
   ed.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   $("h-start")?.focus({ preventScroll: true });
@@ -707,7 +737,7 @@ function playReelAt(index) {
   reelQueue.intro = false;
   const ids = reelQueue.ids;
   if (index >= ids.length) {
-    if (data.settings.template !== "recap" || !data.settings.end_card || reelQueue.outro) { stopReel(); return; }
+    if (!hasTitles() || !data.settings.end_card || reelQueue.outro) { stopReel(); return; }
     // Hold the end card on the last clip's canvas, as the export does.
     const queue = reelQueue;
     player.pause();
@@ -1322,20 +1352,52 @@ async function undoEdit() {
       await seek(c.source_id, Math.max(c.start, Math.min(c.end, t)));
       render();
     }
-    toast({ trim: "Trim undone", status: "Auto-fill undone" }[edit.kind] || "Reel order restored");
+    toast({ trim: "Trim undone", status: "Auto-fill undone", story: "Reel build undone" }[edit.kind] || "Reel order restored");
   } catch (err) { toast(err.message, true); await refresh(true); }
 }
+let followClip = null;
+
+function cancelFollow() {
+  followClip = null;
+  $("composition").classList.remove("pick-subject");
+}
+
+async function pickFollowPoint(event) {
+  const c = clipById(followClip);
+  if (!c || c.id !== sel.clipId || c.crop != null) return cancelFollow();
+  if (player.readyState < 2 || player.seeking) return;
+  if (Math.abs(player.currentTime - c.start) > .12) return cancelFollow();
+  const canvas = $("composition"), rect = canvas.getBoundingClientRect();
+  const displayScale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
+  const frameScale = Math.min(canvas.width / player.videoWidth, canvas.height / player.videoHeight) * displayScale;
+  const w = player.videoWidth * frameScale, h = player.videoHeight * frameScale;
+  const x = (event.clientX - rect.left - (rect.width - w) / 2) / w;
+  const y = (event.clientY - rect.top - (rect.height - h) / 2) / h;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return;
+  cancelFollow();
+  toast("Checking whether the subject can be followed…");
+  try {
+    const result = await api("POST", `/api/clips/${c.id}/follow`, { x, y });
+    await refresh(true);
+    toast(result.tracked ? "Pan added. Preview the clip and adjust if needed." : "Could not follow that point reliably. The full shot is still in view.");
+  } catch (err) { toast(err.message, true); }
+}
+
 function wire() {
+  $("composition").addEventListener("click", pickFollowPoint);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") cancelFollow(); });
+  wireAnalytics();
+  player.addEventListener("play", cancelFollow);
   $("undo-btn").onclick = undoEdit;
   $("template-select").onchange = async e => {
     stopReel();
-    if (e.target.value === "recap") return openRecap();
+    if (e.target.value === "recap") return openRecap("recap");
     try {
-      await api("POST", "/api/recap", { template: "plain", title: data.settings.title });
+      await api("POST", "/api/recap", { template: e.target.value, title: data.settings.title });
       await refresh(true);
-    } catch (err) { toast(err.message, true); }
+    } catch (err) { render(); toast(err.message, true); }
   };
-  $("details-btn").onclick = openRecap;
+  $("details-btn").onclick = () => openRecap(data.settings.template);
   $("writer-provider").onchange = writerChanged;
   $("writer-btn").onclick = writeRecap;
   $("recap-cancel").onclick = () => $("recap-dialog").close();
@@ -1350,7 +1412,7 @@ function wire() {
   document.querySelector(".look").addEventListener("click", (e) => {
     const b = e.target.closest("[data-look]");
     if (!b) return;
-    if (b.dataset.look === "recap" && $("template-select").value === "recap") return openRecap();
+    if (b.dataset.look !== "plain" && b.dataset.look === data.settings.template) return openRecap(b.dataset.look);
     if (b.dataset.look === $("template-select").value) return;
     $("template-select").value = b.dataset.look;
     paintLook();
@@ -1365,17 +1427,30 @@ function wire() {
     try {
       const captions = Object.fromEntries([...$("recap-captions").querySelectorAll("[data-clip]")]
         .map(row => [row.dataset.clip, row.querySelector("input").value]));
-      await api("POST", "/api/recap", { template: "recap", title: $("recap-title").value, end: $("recap-end").value, sources, captions });
+      await api("POST", "/api/recap", { template: $("recap-form").dataset.template,
+        title: $("recap-title").value, end: $("recap-end").value, sources, captions,
+        music: $("recap-music").value.trim() });
       await refresh(true);
       $("recap-dialog").close();
-    } catch (err) { toast(err.message, true); }
+    } catch (err) {
+      $("recap-error").textContent = err.message;
+      $("recap-error").hidden = false;
+    }
   };
   $("editor").addEventListener("input", e => {
-    if (e.target.id === "crop-position") clipById(sel.clipId).crop = Number(e.target.value) / 100;
+    if (e.target.id === "crop-position" || e.target.id === "crop-end") {
+      const c = clipById(sel.clipId);
+      c[e.target.id === "crop-end" ? "crop_end" : "crop"] = Number(e.target.value) / 100;
+      if (isInstagram() && c.crop_end != null) {
+        seek(c.source_id, e.target.id === "crop-end" ? c.end - .04 : c.start);
+      }
+    }
   });
   $("editor").addEventListener("change", e => {
     if (e.target.id === "frame-mode") patchClip(sel.clipId, { crop: e.target.value === "fit" ? null : .5 });
     if (e.target.id === "crop-position") patchClip(sel.clipId, { crop: Number(e.target.value) / 100 });
+    if (e.target.id === "crop-end") patchClip(sel.clipId, { crop_end: Number(e.target.value) / 100 });
+    if (e.target.id === "crop-pan") patchClip(sel.clipId, { crop_end: e.target.checked ? clipById(sel.clipId).crop : null });
   });
   $("settings-btn").addEventListener("click", openSettings);
   $("ai-rows").addEventListener("click", aiAction);
@@ -1558,6 +1633,20 @@ function wire() {
       "start-5": () => nudge("start", -5), "start-1": () => nudge("start", -1), "start+1": () => nudge("start", 1),
       "end-1": () => nudge("end", -1), "end+1": () => nudge("end", 1), "end+5": () => nudge("end", 5),
       "start-here": () => setAtPlayhead("start"), "end-here": () => setAtPlayhead("end"),
+      follow: async () => {
+        player.pause();
+        if (!await seek(c.source_id, c.start) || sel.clipId !== c.id) return;
+        document.querySelector(".monitor").scrollIntoView({ block: "start" });
+        followClip = c.id;
+        $("composition").classList.add("pick-subject");
+        toast("Click the subject in the first frame. Escape cancels.");
+      },
+      feature: async () => {
+        try {
+          await api("POST", "/api/reel/feature", { clip_id: data.settings.featured_clip === c.id ? null : c.id });
+          await refresh(true);
+        } catch (err) { toast(err.message, true); }
+      },
       keep: () => setStatus("kept"), skip: () => setStatus("skipped"),
       "play-clip": () => playRange(c.source_id, c.start, c.end),
       finish: () => { stopAt = null; player.pause(); seek(c.source_id, eventTime(c)); },
@@ -1614,6 +1703,23 @@ function wire() {
     const { current } = exportState();
     if (current) downloadExport(current.name); else startExport();
   });
+  $("instagram-length").oninput = renderReel;
+  $("instagram-build").onclick = async () => {
+    const target = $("instagram-length");
+    if (!target.reportValidity()) return;
+    stopReel();
+    try {
+      const result = await api("POST", "/api/reel/instagram", { target: target.valueAsNumber });
+      await refresh(true);
+      if (!reel().length) return toast("Keep or feature a play to build a reel.");
+      selectClip(reel()[0].id);
+      document.querySelector(".monitor").scrollIntoView({ block: "start" });
+      await seek(sel.sourceId, reel()[0].start);
+      const note = result.seconds > target.valueAsNumber ? "Keeps and edits exceed the target."
+        : result.changed ? "Undo restores the previous cut." : "The cut is unchanged.";
+      toast(`Reel · ${fmtDur(result.seconds)}. ${note}`);
+    } catch (err) { toast(err.message, true); }
+  };
   $("auto-btn").addEventListener("click", () => autoFill());
   $("add-all-btn").addEventListener("click", () => autoFill("all"));
   $("suggest-list").addEventListener("click", (e) => {
@@ -1631,6 +1737,7 @@ function wire() {
     if (reelQueue) return stopReel();
     const ids = reel().map((c) => c.id);
     if (!ids.length) return;
+    document.querySelector(".monitor").scrollIntoView({ block: "start" });
     reelQueue = { ids, index: 0 };
     if (data.settings.template === "recap" && data.settings.title) {
       selectClip(ids[0]); player.pause();

@@ -217,9 +217,10 @@ body.dragging .drop-hint { border-color: var(--accent); background: rgba(63, 209
 .reel-item {
   position: relative;
   display: grid; grid-template-columns: 88px 1fr; gap: 8px; align-items: center; padding: 4px; border-radius: 8px;
-  background: var(--panel-2); border: 1px solid var(--line); cursor: pointer;
+  background: transparent; border: 1px solid transparent; cursor: pointer;
 }
-.reel-item.sel { border-color: #fff; }
+.reel-item:is(:hover,:focus-within,.sel) { background: var(--panel-2); }
+.reel-item.sel { border-color: var(--muted); }
 .reel-item.playing { border-color: var(--accent); }
 .reel-item.drag-over { border-color: var(--accent); border-style: dashed; }
 .reel-item .n { color: var(--muted); font: 12px var(--mono); text-align: center; cursor: grab; }
@@ -529,3 +530,69 @@ body.dragging .drop-hint { border-color: var(--accent); background: rgba(63, 209
 .scrub-tip .t { position: absolute; left: 6px; bottom: 6px; padding: 0 5px; border-radius: 3px; background: rgba(0, 0, 0, .7);
   font: 11px var(--mono); color: #fff; }
 #speed { padding: 3px 6px; font-size: 12px; }
+
+[data-act="feature"][aria-pressed="true"] { border-color: var(--candidate); color: var(--candidate); }
+#composition.pick-subject { cursor: crosshair; }
+#instagram-controls { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+#instagram-length { width: 4em; font: 12px var(--mono); padding: 5px 3px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); }
+.look [data-look="instagram"] { flex: 1.5; }
+#recap-error { color: var(--danger); }
+#recap-music-row p { margin-top: 0; }
+.reel-heading { display: flex; align-items: center; justify-content: space-between; }
+#analytics-btn { display: inline-flex; align-items: center; gap: 5px; background: none; color: var(--text); font: 500 12px system-ui; border: 0; cursor: pointer; padding: 0; }
+#analytics-btn:hover, #analytics-btn svg { color: var(--accent); }
+
+/* A filmstrip of the cut, then the full set of clips available to the editor. */
+#analytics {
+  width: min(760px, 96vw); max-height: 90dvh; padding: clamp(14px, 3vw, 28px);
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 20px 80px #0007;
+}
+#analytics::backdrop { background: #070b11ad; backdrop-filter: blur(5px); }
+#analytics h3 { margin: 0 auto 0 0; letter-spacing: -.02em; font-size: 16px; }
+#analytics #analytics-heading { font-size: 21px; }
+#analytics button { cursor: pointer; color: inherit; font: inherit; border: 0; background: transparent; }
+#analytics :focus-visible, #analytics-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.analytics-total { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; margin: 14px 0 10px; }
+#analytics-time { font: 600 28px var(--mono); letter-spacing: -.06em; }
+#analytics-summary, #analytics-tip, #analytics-count, #analytics small { color: var(--muted); font-size: 12px; }
+#analytics-strip { display: flex; overflow: auto hidden; gap: 3px; border-radius: 8px; }
+#analytics-strip > * { background: var(--panel-2); position: relative; min-width: 26px; height: 84px; padding: 0; overflow: hidden; }
+#analytics-strip > span { display: grid; place-items: center; font-size: 11px; background: var(--line); }
+#analytics-strip img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#analytics-strip b { position: absolute; left: 5px; bottom: 5px; padding: 2px 4px; background: #101318cd; border-radius: 3px; font: 12px var(--mono); }
+#analytics-strip button:is(:hover,:focus-visible)::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--accent); }
+#analytics-tip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 7px 0 22px; }
+.analytics-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.analytics-filters select { min-width: 0; max-width: 40%; padding: 6px 8px; }
+#analytics-status { display: flex; border-bottom: 1px solid var(--line); gap: 22px; margin-top: 10px; }
+#analytics-status button { padding: 10px 0; color: var(--muted); font-size: 13px; border-bottom: 2px solid transparent; }
+#analytics-status button:is([aria-pressed="true"],:hover) { color: var(--text); border-color: var(--accent); }
+#analytics-status b { margin-left: 4px; font: 12px var(--mono); }
+#analytics-list { max-height: 34vh; overflow-y: auto; }
+#analytics-list button {
+  --state: var(--muted); display: grid; width: 100%; align-items: center; text-align: left;
+  grid-template-columns: 1fr 1.5fr 84px 1fr 68px 14px; gap: 12px; padding: 10px 6px; font-size: 13px;
+  border-radius: 6px;
+}
+#analytics-list [data-state=kept] { --state: var(--kept); }
+#analytics-list [data-state=candidate] { --state: var(--candidate); }
+#analytics-list button:hover { background: var(--panel-2); }
+#analytics-list span, #analytics-list small, #analytics-list strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#analytics-list strong { font-weight: 500; }
+#analytics-list .mono { text-align: right; font-size: 12px; }
+.analytics-state { color: var(--state); font-size: 12px; }
+.analytics-span, .analytics-span i { display: block; height: 5px; background: var(--line); border-radius: 3px; }
+.analytics-span i { background: var(--state); }
+@media (max-width: 600px) {
+  .analytics-filters h3 { width: 100%; }
+  .analytics-filters select { flex: 1; max-width: none; }
+  #analytics-status { gap: 0; justify-content: space-between; }
+  #analytics-status button { font-size: 12px; }
+  #analytics-status b { display: block; margin: 4px 0 0; }
+  #analytics-list button { grid-template-columns: 1fr 68px 62px 12px; gap: 2px 6px; }
+  #analytics-list .analytics-source { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 8px; color: var(--muted); }
+  #analytics-list .analytics-source strong { font-size: 12px; }
+  #analytics-list .analytics-source small { flex: none; }
+  #analytics-list .analytics-span, #analytics-list span:first-child small { display: none; }
+}

@@ -4,6 +4,7 @@ const CAPTION_IN = 0.4, CAPTION_EASE = 0.35, CAPTION_HOLD = 4.0, FADE = 0.25;
 const layouts = { landscape: [1920, 1080], portrait: [1080, 1920], square: [1080, 1080] };
 let shapeForPreview = "landscape";
 function outputLayout() {
+  if (isInstagram()) return "portrait";
   if (layouts[data.settings.layout]) return data.settings.layout;
   let balance = 0;
   for (const c of reel()) {
@@ -108,11 +109,25 @@ function layer(kind, layout, text) {
   return images.get(url);
 }
 
+// Match the time on the directed intermediate video that FFmpeg crops and overlays.
+function playbackTime(c) {
+  const t = player.currentTime - c.start;
+  if (!planOn(c)) return t;
+  const speed = effectOf(c, "speed"), freeze = effectOf(c, "freeze");
+  let elapsed = t;
+  if (speed) elapsed += Math.max(0, Math.min(t, speed.to) - Math.max(0, speed.from)) * (1 / speed.rate - 1);
+  if (freezeHold?.clipId === c.id && freeze) {
+    const left = (freezeHold.until - performance.now()) * Number($("speed").value) / 1000;
+    elapsed += Math.max(0, freeze.hold - Math.max(0, left));
+  } else if (freeze && t > freeze.at) elapsed += freeze.hold;
+  return elapsed;
+}
+
 function compose() {
   const canvas = $("composition");
   const c = clipById(sel.clipId);
   const shape = shapeForPreview;
-  const recap = data.settings.template === "recap";
+  const recap = hasTitles();
   const directed = planOn(c);
   const show = !!c && (recap || reelQueue || shape === "portrait" || directed);
   canvas.hidden = !show;
@@ -123,11 +138,14 @@ function compose() {
   const text = [[board.home, board.away].filter(Boolean).join("  /  "), board.score].filter(Boolean).join("    ");
   const card = reelQueue?.intro ? "title" : reelQueue?.outro ? "end" : "";
   const title = card === "title" ? data.settings.title : card === "end" ? data.settings.end_card : "";
+  const elapsed = playbackTime(c), span = playedLen(c);
+  const actionTitle = isInstagram() && !title && elapsed >= 0 && elapsed < 1.8 && c.id === reel()[0]?.id
+    ? data.settings.title : "";
   const caption = recap && !title ? c.caption || "" : "";
   if (!title && player.readyState < 2 && lastFrame) return; // Keep the last picture while scrubbing.
   const now = performance.now();
   const easing = freezeHold && freezeHold.clipId === c.id && now < freezeHold.until + 700;
-  const key = [player.currentTime, player.readyState, player.videoWidth, c.id, c.crop, shape, recap, text, card, title, caption,
+  const key = [player.currentTime, player.readyState, player.videoWidth, c.id, c.start, c.end, c.crop, c.crop_end, shape, data.settings.template, text, card, title, actionTitle, caption, followClip,
     data.settings.style, freezeHold && freezeHold.until, easing ? Math.floor(now / 40) : "",
     (c.plan?.effects || []).map((e) => e.id + (e.on === false ? "0" : "1")
       + (e.text || "") + (e.scale || "") + (e.target ? `${e.target.x},${e.target.y}` : "")).join(",")].join("|");
@@ -144,14 +162,18 @@ function compose() {
     const cover = Math.max(w / vw, h / vh), fit = Math.min(w / vw, h / vh);
     const amount = directed ? zoomAmount(c) : 0;
     const zoom = effectOf(c, "zoom");
-    if (amount > 0.01 && zoom) {
+    if (shape === "portrait" && c.crop != null) {
+      const pan = isInstagram() && c.crop_end != null ? (c.crop_end - c.crop) * smoothstep(elapsed / span) : 0;
+      const scale = zoom ? 1 + ((zoom.scale || 1) - 1) * amount : 1;
+      const [sx, sy, sw, sh] = punchRect(vw, vh, zoom?.target, scale);
+      ctx.drawImage(player, sx, sy, sw, sh, (w - vw * cover) * (c.crop + pan),
+        (h - vh * cover) / 2, vw * cover, vh * cover);
+    } else if (amount > 0.01 && zoom && !followClip) {
       const scale = 1 + ((zoom.scale || 1) - 1) * amount;
       const [sx, sy, sw, sh] = punchRect(vw, vh, zoom.target, scale);
       const zoomFit = Math.min(w / sw, h / sh);
       const dw = sw * zoomFit, dh = sh * zoomFit;
       ctx.drawImage(player, sx, sy, sw, sh, (w - dw) / 2, (h - dh) / 2, dw, dh);
-    } else if (shape === "portrait" && c.crop != null) {
-      ctx.drawImage(player, (w - vw * cover) * c.crop, (h - vh * cover) / 2, vw * cover, vh * cover);
     } else {
       if (Math.abs(cover - fit) > .001) {
         ctx.filter = 'blur(12px) brightness(.9)';
@@ -161,13 +183,17 @@ function compose() {
       ctx.drawImage(player, (w - vw * fit) / 2, (h - vh * fit) / 2, vw * fit, vh * fit);
     }
   }
+  if (followClip) return;
   if (title || (recap && text)) {
     const img = layer(card || "board", shape, title || text);
     if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, w, h);
   }
-  const line = effectOf(c, "text");
+  if (actionTitle) {
+    const img = layer("reel-title", shape, actionTitle);
+    if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, w, h);
+  }
+  const line = directed && !title && effectOf(c, "text");
   let into = player.currentTime - c.start;
-  const len = clipLen(c);
   if (freezeHold && freezeHold.clipId === c.id && performance.now() < freezeHold.until)
     into = Math.max(into, freezeHold.at);
   if (line && into >= line.at && into <= line.at + (line.dur || 1)) {
@@ -189,9 +215,9 @@ function compose() {
     }
     ctx.restore();
   }
-  if (caption && into >= 0) {
-    const [a, b] = captionWindow(len);
-    const alpha = Math.max(0, Math.min(1, (into - a) / CAPTION_EASE, 1 - (into - b) / CAPTION_EASE));
+  if (caption && elapsed >= 0) {
+    const [a, b] = captionWindow(span);
+    const alpha = Math.max(0, Math.min(1, (elapsed - a) / CAPTION_EASE, 1 - (elapsed - b) / CAPTION_EASE));
     const img = layer("caption", shape, caption);
     if (alpha > 0 && img.complete && img.naturalWidth) {
       ctx.globalAlpha = alpha;
@@ -200,7 +226,7 @@ function compose() {
     }
   }
   if (recap && reelQueue && !title) { // dip to black at the joins, as exported
-    const dark = 1 - Math.min(1, into / FADE, (len - into) / FADE);
+    const dark = 1 - Math.min(1, elapsed / FADE, (span - elapsed) / FADE);
     if (dark > 0) { ctx.fillStyle = `rgba(0,0,0,${dark})`; ctx.fillRect(0, 0, w, h); }
   }
 }
@@ -210,7 +236,15 @@ function captionWindow(len) {
   return [a, Math.max(a + CAPTION_EASE, Math.min(len - CAPTION_EASE - 0.2, a + CAPTION_EASE + CAPTION_HOLD))];
 }
 
-function openRecap() {
+function openRecap(template) {
+  const instagram = template === "instagram";
+  $("recap-form").dataset.template = template;
+  $("recap-heading").textContent = instagram ? "Instagram Reel" : "Recap";
+  $("recap-error").hidden = true;
+  $("recap-music-row").hidden = !instagram;
+  $("recap-music").value = data.settings.music || "";
+  $("recap-title").placeholder = instagram ? "Over the opening action" : "Opening card";
+  $("recap-form").querySelector(".primary").textContent = instagram ? "Save details" : "Save recap";
   $("recap-title").value = data.settings.title || "";
   $("recap-end").value = data.settings.end_card || "";
   $("recap-captions").innerHTML = reel().length ? reel().map((c, i) => {
@@ -265,7 +299,7 @@ async function writeRecap() {
     for (const row of $("recap-captions").querySelectorAll("[data-clip]")) {
       if (row.dataset.clip in out.captions) row.querySelector("input").value = out.captions[row.dataset.clip];
     }
-    toast("Drafted. Edit anything, then Save recap.");
+    toast("Draft ready. Review the text before saving.");
   } catch (err) { toast(err.message, true); }
   btn.disabled = false;
   btn.textContent = "Write";

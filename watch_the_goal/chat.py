@@ -27,7 +27,7 @@ SYSTEM = (
     "(candidate takes it out of the reel and back to suggestions); "
     '{"op":"style","style":"cinematic"} or "hype" or "none"; '
     '{"op":"layout","layout":"landscape"} or "portrait" or "square" or "auto"; '
-    '{"op":"template","template":"recap"} or "plain"; '
+    '{"op":"template","template":"recap"} or "plain" or "instagram"; '
     '{"op":"title","text":"the opening title"}; '
     '{"op":"end","text":"the end card"}; '
     '{"op":"score","score":"1-0","home":"Worker","away":"Naanstp"}; '
@@ -47,7 +47,7 @@ SYSTEM = (
     "n is the number in the list. 1, 2, 3 are the reel. 101 and up are suggestions. "
     "Apply the edit. Do not refuse a caption, title, score, zoom, hold or trim you can write with these shapes. "
     "Copy the user's words exactly. When they say the other goal, use aim other. "
-    "A caption, title, end card or score turns Recap on so the words are in the export. "
+    "A caption, title, end card or score enables Recap on a plain cut. Keep Instagram in portrait for those edits. "
     "Do not invent a clip number or a time that is not in the list."
 )
 
@@ -65,8 +65,8 @@ _EFFECTS = {"speed": "speed", "slow": "speed", "freeze": "freeze", "hold": "free
 def listing(project) -> str:
     """The clip list a model is allowed to see. No file names and no paths."""
     style = project.settings.get("style") or "none"
-    layout = project.settings.get("layout") or "auto"
     template = project.settings.get("template") or "plain"
+    layout = "portrait" if template == "instagram" else project.settings.get("layout") or "auto"
     title = project.settings.get("title") or ""
     end = project.settings.get("end_card") or ""
     lines = [
@@ -318,7 +318,7 @@ def _line(value, limit: int) -> str:
 
 def _open_recap(project) -> bool:
     """Recap, so a title, caption or score is in the export. True when this call turned it on."""
-    if project.settings.get("template") == "recap":
+    if project.settings.get("template") in ("recap", "instagram"):
         return False
     with project.lock:
         project.settings["template"] = "recap"
@@ -351,13 +351,17 @@ def _one(project, edit: dict, found: dict[int, dict]):
         if layout not in _LAYOUTS:
             raise ProjectError("Shape is auto, landscape, portrait or square.")
         with project.lock:
+            if project.settings.get("template") == "instagram":
+                if layout != "portrait":
+                    raise ProjectError("Instagram uses portrait. Choose Cut or Recap to change shape.")
+                return {"op": "layout", "layout": layout}, False
             project.settings["layout"] = layout
             project.save()
         return {"op": "layout", "layout": layout}, False
     if op == "template":
         template = str(edit.get("template") or "")
-        if template not in ("recap", "plain"):
-            raise ProjectError("The reel is a cut or a recap.")
+        if template not in ("recap", "plain", "instagram"):
+            raise ProjectError("Choose Cut, Recap or Instagram.")
         _save_text(project, "template", template)
         return {"op": "template", "template": template}, False
     if op == "title":

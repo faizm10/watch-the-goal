@@ -101,11 +101,17 @@
     </section>
 
     <aside class="panel reel">
-      <h2>Reel</h2>
+      <h2 class="reel-heading">Reel
+        <button id="analytics-btn" type="button" aria-haspopup="dialog">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 14V8 M8 14V2 M13 14V5"/></svg>
+          Analytics
+        </button>
+      </h2>
       <div class="reel-head">
         <div class="seg look" role="group" aria-label="Look">
           <button type="button" data-look="plain" aria-pressed="true">Cut</button>
           <button type="button" data-look="recap" aria-pressed="false" data-help="Opening title, scoreboards, a caption on each clip and an end card.">Recap</button>
+          <button type="button" data-look="instagram" aria-pressed="false" data-help="A vertical reel with a short opening and a featured finish.">Instagram</button>
         </div>
         <button class="btn small titles" id="details-btn" data-help="Opening title, captions, end card and scores." hidden>Titles</button>
       </div>
@@ -119,6 +125,10 @@
             <option value="90">90s</option>
             <option value="all">All</option>
           </select>
+          <div id="instagram-controls" hidden>
+            <button id="instagram-build" class="btn small" data-help="Build toward a featured finish. Your keeps and trims can take the reel over target. Undo restores the cut.">Build Reel</button>
+            <label><input id="instagram-length" type="number" min="12" max="90" required value="32" aria-label="Target length in seconds">s</label>
+          </div>
           <button id="reel-add-btn" class="btn small" type="button" disabled aria-label="Add a clip" aria-haspopup="menu" aria-expanded="false" aria-controls="clip-menu" data-help="Add a clip at the playhead and say what it is (N for untagged).">+</button>
         </div>
         <ol id="reel-list" class="reel-list"></ol>
@@ -133,7 +143,7 @@
         </section>
       </div>
       <div class="export-box">
-        <select id="template-select" class="proxy" tabindex="-1" aria-hidden="true"><option value="plain">Cut</option><option value="recap">Recap</option></select>
+        <select id="template-select" class="proxy" tabindex="-1" aria-hidden="true"><option value="plain">Cut</option><option value="recap">Recap</option><option value="instagram">Instagram Reel</option></select>
         <div class="out-row">
           <label class="out" data-help="Off plays each clip as filmed. Cinema adds slow motion, a freeze and a short zoom on the finish. Hype is punchier.">
             <span>Style</span>
@@ -168,8 +178,35 @@
     </aside>
   </main>
 
+  <dialog id="analytics" aria-labelledby="analytics-heading">
+    <div class="row">
+      <h3 id="analytics-heading">Reel analytics</h3>
+      <button id="analytics-close" class="btn ghost icon" aria-label="Close analytics">✕</button>
+    </div>
+    <div class="analytics-total"><strong id="analytics-time"></strong><span id="analytics-summary"></span></div>
+    <div id="analytics-strip" aria-label="Reel in playback order" role="group"></div>
+    <div id="analytics-tip"></div>
+    <div class="analytics-filters">
+      <h3>Clip breakdown</h3>
+      <select id="analytics-source" aria-label="Recording"></select>
+      <select id="analytics-tag" aria-label="Tag"></select>
+    </div>
+    <div id="analytics-status" role="group" aria-label="Clip status">
+      <button data-status="all" aria-pressed="true">All</button>
+      <button data-status="kept" aria-pressed="false">In reel</button>
+      <button data-status="candidate" aria-pressed="false">Suggested</button>
+      <button data-status="skipped" aria-pressed="false">Skipped</button>
+    </div>
+    <p id="analytics-count" aria-live="polite"></p>
+    <div id="analytics-list"></div>
+  </dialog>
+
   <dialog id="recap-dialog" class="goal-dialog">
-    <form id="recap-form"><h3>Recap</h3>
+    <form id="recap-form"><h3 id="recap-heading">Recap</h3>
+      <div id="recap-music-row" hidden>
+        <label>Music (optional) <input id="recap-music" type="text" placeholder="Local audio file path"></label>
+        <p class="muted small">Preview plays match audio. Export mixes in music and lowers it during loud play.</p>
+      </div>
       <label>Title <input id="recap-title" maxlength="64" placeholder="Opening card"></label>
       <div id="recap-sources"></div>
       <h4>Captions</h4>
@@ -183,6 +220,7 @@
         </div>
         <p class="muted" id="writer-note"></p>
       </div>
+      <p id="recap-error" role="alert" hidden></p>
       <div class="row"><span class="spacer"></span><button type="button" class="btn" id="recap-cancel">Cancel</button>
       <button class="btn primary">Save recap</button></div>
     </form>
@@ -247,6 +285,7 @@
   <script src="/static/coach.js"></script>
   <script src="/static/match.js"></script>
   <script src="/static/timeline.js"></script>
+  <script src="/static/analytics.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/tooltips.js"></script>
 </body>

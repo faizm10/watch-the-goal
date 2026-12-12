@@ -71,12 +71,36 @@ Without uv: `pip install .` then `watch-the-goal`.
    It adds an opening title, scoreboards, a caption on each clip
    (`GOAL · 47'`), fades and an end card. **Titles** edits them. **Write**
    drafts the words (see below).
-7. **Export.** Pick Cut or Recap at the top of the reel, **Style** and
+7. **Export.** Pick Cut, Recap or Instagram at the top of the reel, **Style** and
    **Shape** from the dropdowns at the bottom, and click **Export**. The same button shows the progress, the reel
    downloads when it's done, and the button reads **Download** until you
    change something. Recap opens the title, captions and scores.
 
 The volume slider and mute (`M`) sit next to the playback speed.
+
+### Make a vertical reel
+
+Choose **Instagram** in the Reel panel for 1080 × 1920 output. Select a
+clip and click **Feature play** to make it the finish. Set a target of
+12–90 seconds (default 32), then click **Build Reel**. The cut can be
+shorter if there are few plays, or longer to respect your keeps and trims.
+You can build again or use **Undo** to restore the previous cut.
+
+Wide shots start fitted. Choose **Crop to fill** and enable **Pan** to
+set the framing at each end. For wide clips up to 24 seconds, **Follow
+subject** lets you pick a player or ball on the first frame. Unreliable
+tracks leave the full shot in view.
+
+**Details** sets the title over the opening action, captions, scores,
+an end card and an optional local music path. Preview plays match audio.
+The exported MP4 mixes in the music and lowers it under loud match sound.
+
+### Compare clips
+
+Open **Analytics** above the reel to see where the time goes. Hover or
+focus a frame for its position and length. Filter by recording, tag or
+decision, then select a frame or row to edit that clip. This view uses
+only the current project and sends no usage data.
 
 ### Getting around a recording
 

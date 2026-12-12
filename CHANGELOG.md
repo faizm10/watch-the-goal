@@ -6,7 +6,15 @@ All notable changes to Watch the Goal are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Importing the same phone video twice during preview generation now shares
+  one preview job.
+
 ### Added
+- Instagram portrait reels with a featured finish, undoable story building,
+  an opening title over play, adjustable pan, subject tracking and optional local music.
+- A reel analytics dashboard with a clickable filmstrip, clip durations and
+  filters for recordings, tags and decisions.
 - Ball into the goal. With a player detector on and a goal marked, the app
   follows the ball in a crop around that goal. A ball that goes in and stays
   tags the suggestion **goal** and moves its moment to when it went in. On the

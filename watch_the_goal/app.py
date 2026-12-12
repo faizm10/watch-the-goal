@@ -87,10 +87,17 @@ class App:
         return src
 
     def start_source_jobs(self, src: dict) -> None:
-        if src["preview"] == "pending":
-            self.jobs.start("preview", lambda job, s=src: self._build_preview(job, s), src["id"])
-        if src["analysis"].get("status") in ("pending", "interrupted"):
-            self.analyze(src["id"])
+        # A second import can find the same pending phone preview. Two FFmpeg
+        # jobs would race to replace the same temporary file.
+        with self.project.lock:
+            if src["preview"] == "pending":
+                with self.jobs.lock:
+                    running = any(j.kind == "preview" and j.target == src["id"] and j.status == "running"
+                                  for j in self.jobs.jobs.values())
+                if not running:
+                    self.jobs.start("preview", lambda job, s=src: self._build_preview(job, s), src["id"])
+            if src["analysis"].get("status") in ("pending", "interrupted"):
+                self.analyze(src["id"])
 
     def _build_preview(self, job: Job, src: dict) -> dict:
         job.update(0.05, f"Building a browser preview for {src['name']}")
@@ -510,7 +517,11 @@ class App:
 
     def export(self, layout: str = "auto") -> Job:
         with self.project.lock:
-            recap = self.project.settings.get("template") == "recap"
+            instagram = self.project.settings.get("template") == "instagram"
+            if instagram:
+                layout = "portrait"
+            music = self.project.settings.get("music", "") if instagram else ""
+            recap = instagram or self.project.settings.get("template") == "recap"
             style = self.project.settings.get("style") or "none"
             title = self.project.settings.get("title", "") if recap else ""
             end = self.project.settings.get("end_card", "") if recap else ""
@@ -529,13 +540,14 @@ class App:
                     crop=c.get("crop"), board=board_text(s.get("scoreboard", {})) if recap else "",
                     caption=c.get("caption", "") if recap else "", fade=FADE_SECONDS if recap else 0.0,
                     label=f"clip {i + 1} ({s['name']} {fmt_time(c['start'])})",
-                    plan=plan,
+                    plan=plan, crop_end=c.get("crop_end") if instagram else None,
                 ))
         out = self.project.workspace / "exports" / f"reel-{time.time_ns()}.mp4"
 
         def run(job: Job) -> dict:
             result = export_reel(clips, out, layout, self.project.workspace / "cache",
-                                 progress=lambda f, m: job.update(f, m), title=title, end=end,
+                                 progress=lambda f, m: job.update(f, m), title="" if instagram else title, end=end,
+                                 action_title=title if instagram else "", music=music,
                                  fade=FADE_SECONDS if recap else 0.0)
             result["name"] = out.name
             result["created"] = time.time()

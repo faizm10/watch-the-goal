@@ -77,7 +77,9 @@ def main() -> int:
     ap.add_argument("--detector", default="none")
     ap.add_argument("--channel", help="browser channel, e.g. chrome; default is Playwright's Chromium")
     ap.add_argument("--layout", choices=["portrait", "landscape"], default="landscape")
-    ap.add_argument("--recap", action="store_true", help="test the title, source scoreboard and selected framing")
+    templates = ap.add_mutually_exclusive_group()
+    templates.add_argument("--instagram", action="store_true", help="test story building, analytics and portrait pan")
+    templates.add_argument("--recap", action="store_true", help="test the title, source scoreboard and selected framing")
     ap.add_argument("--headed", action="store_true")
     ap.add_argument("--timeout", type=float, default=1800, help="seconds to wait for analysis/review/export")
     ap.add_argument("--out", type=Path, default=Path("bench/e2e"))
@@ -237,6 +239,69 @@ def main() -> int:
                 check("undo restored reel order", True)
             page.select_option("#layout-select", args.layout)
             page.click(f'.block[data-clip="{goal["id"]}"]')
+            if args.instagram:
+                page.click('[data-look="instagram"]')
+                expect(page.locator("#layout-select")).to_be_disabled()
+                expect(page.locator("#layout-select")).to_have_value("portrait")
+                page.click('[data-act="feature"]')
+                page.wait_for_function("id => data.settings.featured_clip === id", arg=goal["id"])
+                before_story = state(page, base)
+                page.click("#instagram-build")
+                page.wait_for_function("() => reel().some(c => c.story_original)")
+                story = state(page, base)
+                kept = [c for c in story["clips"] if c["status"] == "kept"]
+                check("story closes on the featured user trim", kept[-1]["id"] == goal["id"]
+                      and kept[-1]["start"] == moved["start"] and kept[-1]["end"] == moved["end"])
+                page.click("#undo-btn")
+                page.wait_for_function("() => !reel().some(c => c.story_original)")
+                check("undo restores the cut", state(page, base)["clips"] == before_story["clips"])
+                page.click("#instagram-build")
+                page.wait_for_function("() => reel().some(c => c.story_original)")
+                page.click("#details-btn")
+                page.fill("#recap-title", "Sunday football")
+                page.fill("#recap-end", "Full time")
+                page.fill("#recap-captions input >> nth=-1", "The finish")
+                page.click("#recap-form .primary")
+                expect(page.locator("#recap-dialog")).to_be_hidden()
+                page.click("#analytics-btn")
+                expect(page.locator("#analytics-strip button")).to_have_count(len(kept))
+                page.wait_for_function("() => [...document.querySelectorAll('#analytics-strip img')].every(i => i.naturalWidth)")
+                page.screenshot(path=str(out / "analytics.png"))
+                page.select_option("#analytics-tag", "untagged")
+                expect(page.locator("#analytics-list button")).to_have_count(sum(not c.get("tags") for c in story["clips"]))
+                page.select_option("#analytics-tag", "")
+                page.select_option("#analytics-source", long_src["id"])
+                page.click('#analytics-status [data-status="kept"]')
+                count = sum(c["source_id"] == long_src["id"] for c in kept)
+                expect(page.locator("#analytics-list button")).to_have_count(count)
+                page.set_viewport_size({"width": 390, "height": 844})
+                page.screenshot(path=str(out / "analytics-mobile.png"))
+                check("analytics fits on mobile", page.locator("#analytics").evaluate("d=>d.scrollWidth<=d.clientWidth"))
+                page.set_viewport_size({"width": 1440, "height": 900})
+                page.click(f'#analytics-list [data-jump="{goal["id"]}"]')
+                expect(page.locator("#analytics")).to_be_hidden()
+                check("analytics opens the selected clip", page.evaluate("sel.clipId") == goal["id"])
+                for control, value in [("#frame-mode", "crop"), ("#crop-pan", True),
+                                       ("#crop-position", "40"), ("#crop-end", "100")]:
+                    with page.expect_response(lambda r: r.request.method == "PATCH"):
+                        if control == "#frame-mode":
+                            page.select_option(control, value)
+                        elif control == "#crop-pan":
+                            page.check(control)
+                        else:
+                            page.locator(control).fill(value)
+                page.wait_for_function("() => clipById(sel.clipId).crop_end === 1")
+                page.click('[data-act="finish"]')
+                page.wait_for_function("() => !player.seeking && player.readyState>=2")
+                page.locator(".monitor").evaluate("el=>el.scrollIntoView()")
+                page.screenshot(path=str(out / "instagram.png"))
+                pan_png = page.locator("#composition").evaluate("c=>c.toDataURL()")
+                finish_t = page.locator("#player").evaluate("v=>v.currentTime")
+                page.click("#preview-reel-btn")
+                page.wait_for_function("() => reelQueue?.index === 0 && [...images.values()].some(i=>i.src.includes('kind=reel-title') && i.complete && i.naturalWidth)")
+                page.wait_for_function("() => player.currentTime - reel()[0].start > .45 && !player.seeking && player.readyState >= 2")
+                page.screenshot(path=str(out / "opening.png"))
+                page.click("#preview-reel-btn")
             if args.recap:
                 page.click('[data-look="recap"]')
                 page.fill("#recap-title", "Sunday football")
@@ -272,6 +337,30 @@ def main() -> int:
                 # One button: it downloaded by itself, and now reads Download until the reel changes.
                 check("export downloaded by itself", download.value.suggested_filename == job["result"]["name"])
                 expect(page.locator("#export-btn")).to_contain_text("Download")
+                if args.instagram:
+                    final = next(c for c in st["clips"] if c["id"] == goal["id"])
+                    check("pan saved and export locked to portrait", final["crop"] == .40 and final["crop_end"] == 1
+                          and job["result"]["layout"] == "portrait" and st["settings"]["layout"] == args.layout)
+                    capture = cv2.VideoCapture(job["result"]["path"])
+                    capture.set(cv2.CAP_PROP_POS_MSEC, (sum(c["end"] - c["start"] for c in kept[:-1])
+                                                        + finish_t - final["start"]) * 1000)
+                    ok, frame = capture.read()
+                    capture.release()
+                    assert ok
+                    ref = cv2.imdecode(np.frombuffer(base64.b64decode(pan_png.split(",")[1]), np.uint8), cv2.IMREAD_COLOR)
+                    frame = cv2.resize(frame, (ref.shape[1], ref.shape[0]), interpolation=cv2.INTER_AREA)
+                    cv2.imwrite(str(out / "pan-pair.png"), np.hstack((ref, frame)))
+                    diff = cv2.absdiff(frame, ref).mean()
+                    check(f"moving crop matches preview at the finish (mean channel error {diff:.2f})", diff < 6)
+                    page.evaluate("""url => {
+                        const v = document.createElement('video');
+                        v.id = 'play-export'; v.muted = true; v.src = url;
+                        document.body.appendChild(v); v.play();
+                    }""", "/exports/" + job["result"]["name"])
+                    page.wait_for_function("() => document.querySelector('#play-export').currentTime > 0.3")
+                    page.click('[data-look="plain"]')
+                    expect(page.locator("#layout-select")).to_have_value(args.layout)
+                    expect(page.locator("#export-btn")).to_have_text("Export")
                 if args.recap:
                     offset = 2
                     for c in [c for c in st["clips"] if c["status"] == "kept"]:
@@ -313,7 +402,7 @@ def main() -> int:
             reel_path = out / "reel.mp4"
             shutil.copy(job["result"]["path"], reel_path)
             qa = subprocess.run([sys.executable, str(ROOT / "scripts" / "check_reel.py"), str(reel_path),
-                                 "--workspace", str(ws / "workspace"), "--json", str(out / "check_reel.json")],
+                                 "--state", str(out / "project.json"), "--json", str(out / "check_reel.json")],
                                 capture_output=True, text=True)
             print(qa.stdout + qa.stderr, end="")
             check("reel QA (scripts/check_reel.py)", qa.returncode == 0)
