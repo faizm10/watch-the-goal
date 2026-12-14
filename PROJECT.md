@@ -9,7 +9,8 @@ Homepage: https://github.com/faizm10/watch-the-goal
 ## What it is
 
 Watch the Goal turns Sunday pickup soccer footage into one highlight reel,
-buildup included.
+buildup included. **Match replay** adds a separate local tactical viewer at
+`/replay` for full match videos, excerpts and open Metrica Sports tracking.
 
 You drop in a whole match, a few phone clips, or both. The app suggests
 moments worth keeping and says why in plain language ("crowd noise +14 dB
@@ -28,8 +29,8 @@ suggested moments.
 
 ## Who it is for
 
-Amateur players and the person who films the match. The product is a local
-editor, not a cloud service and not a tactical analysis tool. Suggestions
+Amateur players, coaches and the person who films the match. The local editor
+and replay room have separate jobs, workspaces within the project and controls. Suggestions
 are candidates the user accepts. The detector does not invent a confidence
 score, because it has no calibrated way to produce one.
 
@@ -87,6 +88,70 @@ score, because it has no calibrated way to produce one.
 
 The transport has a volume slider and a mute button (`M`). The level and
 mute are remembered in this browser.
+
+### Match replay
+
+Open **Match replay** from the editor. **Open Metrica Game 1** downloads two
+checksum-pinned Metrica Sports CSVs on request (about 64 MB, cached) and shows
+90 s at 25 Hz without footage. **Import** accepts MP4/MOV/M4V or a Metrica
+time range. Blank length processes through the end. Uploads need room for
+two copies plus 1 GiB. Choose **Library → Process full match** to reuse a
+short job's original upload in a separate replay. Replay video needs
+RF-DETR Nano or YOLOX-S. Detection runs at 5 Hz through ten minutes and
+2 Hz for longer jobs. Full Metrica imports and ranges over ten minutes
+sample the provider feed at 5 Hz. Other Metrica ranges use 25 Hz.
+
+Install the optional local number reader in Import or with
+`uv run watch-the-goal models download jersey-crnn`. The app enables it
+when installed. Search Players for `#14` or another number. A question mark
+flags an estimate. Jump to the reading, inspect automatic links and use
+**Separate** in Review to reverse a mistaken match. Reviewed profile numbers
+take precedence. Estimates never link profiles between recordings.
+**Library** lists progress, failures, Cancel and Resume. **Review** maps four
+video/pitch point pairs to 105 × 68 m, with optional short optical-flow
+propagation. An isolated green quadrilateral can propose corners for review.
+Until calibrated, a video shows image tracks only.
+
+Space plays or pauses, arrows step samples. Select a track, scrub the
+possession ribbon, change speed or view trails, player/team heatmaps, mean
+pass links, nearest-player territory, pressure and options, or outfield
+shape. The side panel shows position, speed, distance, sprints, width,
+depth, footprint, defensive line and depth bands. **Events** seeks to,
+confirms or rejects estimates. **Review** can also add an event, change
+team/role, swap IDs forward within a shot, reposition a point, mark it
+missing or undo an edit. Export HTML, JSON, optional Parquet or a ±5 s
+preview excerpt.
+
+The four tabs are **Overview**, **Players**, **Tactics** and **Events**.
+Click a player on the pitch or video, or search the roster. **Edit player**
+creates or links a workspace profile with a name, shirt number, position,
+team and optional match date. **Follow player** highlights the track and
+trail with optional dimming. **Correct** opens Review. Preview and reconnect
+a non-overlapping, unlinked fragment or swap IDs for a switch. Undo reverses
+the latest change. No distance is inferred across gaps or fragment joins.
+
+Tracked time, distance, speed, sprints, personal heatmap, pitch thirds and
+reviewed or estimated involvement follow the playhead. **Full window**
+seeks to the end. Touch counts require manual tags. Pass rates use only
+reviewed outcomes. Jump between moments, save a play or run a highlight sequence
+from saves, confirmed events and sustained sprints. **Player coach** uses
+only the selected player's evidence through the chosen sample. Questions
+about performance, spacing, offering support, off-ball runs, losses,
+defending and training return replay links when evidence exists.
+
+**Performance** at `/performance` shows linked windows with heatmaps, saved
+plays, tactical review and position filters. Distance and sprint rates use
+valid movement time. Availability uses observed teammate control with
+opposition visible. Coverage stays visible. No summing overlapping windows
+or projecting to a full game. Download an HTML report for the current
+player through the playhead or for the filtered history.
+
+**Tactics** runs a single structured query with evidence links. Offline
+rules or optional loopback Ollama (`WTG_ANALYST_MODEL`, default
+`qwen3.5:4b`) select tools. Only the question and schema reach the model.
+Python computes answers for possession, movement, pressure, passing options,
+team width, defensive gaps, overloads and events. “Our” means Home. Scope
+is the current window. Causes and full-half summaries are unsupported.
 
 ### Keyboard
 
@@ -185,8 +250,9 @@ detector on and a goal marked, the app also follows the ball into that goal
 | Package | `watch-the-goal` 0.1.0, hatchling, entry point `watch_the_goal.cli:main` |
 | Runtime deps | numpy, opencv-python-headless, pillow |
 | Media | FFmpeg and ffprobe on PATH (required) |
-| Web UI | stdlib `ThreadingHTTPServer`, vanilla JS, one HTML page, no build step |
+| Web UI | stdlib `ThreadingHTTPServer`, vanilla JS and Canvas, editor and replay pages, no build step |
 | Tests | pytest; Playwright in the `e2e` dependency group |
+| Optional replay | extra `replay` adds PyArrow for Parquet export |
 | Optional AI captions | extra `ai`: anthropic, openai, google-genai |
 | Install | `uv` preferred; `pip install .` also works |
 
@@ -218,7 +284,8 @@ watch_the_goal/          the package
   recap.py               PNG title, scoreboard, caption, end-card artwork
   export.py              per-clip normalise, optional directed render, recap overlays, concat to MP4
   vision/                detectors, player evidence, ball into goal, subject framing, model downloads
-  static/                index.html, app.js, composition.js, analytics.js, style.css
+  replay/                local queue, Metrica, camera, extraction, tracking, analytics, players, analyst and API
+  static/                editor, replay and performance pages, pitch.js, players.js, player-metrics.js, JS and CSS
 tests/                   pytest; fixtures are tiny videos built with FFmpeg
 scripts/                 demo render, eval, labelling, Playwright e2e
 docs/                    DETECTION.md, DIRECTOR.md, BENCHMARKS.md, screenshot
@@ -251,6 +318,21 @@ server.py  ──►  app.py  ──►  project.py  (project.json)
                   └── export.py            ffmpeg re-encode + concat
 ```
 
+The server also owns a single replay worker. It replaces per-job manifests
+atomically. Compatible full H.264 uploads are remuxed, other sources use
+a 25 fps preview. Atomic detection batches cover ten seconds for recordings
+over 150 s and one second otherwise. OCR readings are cached per batch.
+Resume after restart is explicit. Replay v1 JSON contains source/model hashes,
+fps, segment directions, roster, sparse timestamped points, and reversible
+edits. Profile links, match-specific labels and bookmarks are derived from
+the job edit log. New video detections include normalized body boxes,
+optional raw digit scores and fragment provenance. Roster OCR votes and
+automatic links include evidence frames and the original fragment records.
+Video u/v are normalized camera coordinates. Pitch x/y are metres
+from top left. Confidence is a detector score or null. Missing IDs are
+absent. Provider observations have unspecified visibility. Reviewed positions
+count, interpolated balls do not. See [replay research and contract](docs/REPLAY.md).
+
 Ground rules the code is written to:
 
 - Never modify source footage.
@@ -273,6 +355,9 @@ Ground rules the code is written to:
 <workspace>/media/          copies of files dropped into the browser
 <workspace>/cache/          preview proxies and signal caches
 <workspace>/exports/        rendered reels
+<workspace>/replays/        cached Home.csv and Away.csv
+  <id>/                     job.json with edits and profile index, tracks.json, optional source.mp4,
+                            preview.mp4, samples-<rate>hz/ and numbers/ (independent of editor reset)
 ```
 
 Default workspace: `~/WatchTheGoal`.
@@ -328,6 +413,21 @@ rather than stop short. Target reel length the UI aims at by hand is 30–60 s.
 ---
 
 ## Detection
+
+Replay uses separate rules from highlight detection. Short image tracks
+use position, camera motion, velocity, height and clothing colour with a lost
+buffer and cut resets. Similar kits and repeated matching jersey digits can
+reconnect disjoint fragments across shots. Appearance and position alone
+can reconnect short gaps within one shot. Number readings use a local OpenCV
+CRNN on contrasting torso components. Checkpoint files contain private crops.
+Two shirt clusters estimate teams. Keeper and referee suggestions are
+heuristic. Possession uses proximity within 2 m. The event log estimates
+passes, turnovers, interceptions, pressure, progressive carries, counters,
+defensive transitions, chances, shots and possible goals. Reviewers confirm
+goals. Distance excludes gaps and speeds over 12 m/s. On an M4 CPU, a
+seven-second local test processed 35 samples in 4.50 s with RF-DETR Nano
+and 3.13 s with YOLOX-S. This measures throughput. See
+[replay benchmarks](docs/BENCHMARKS.md#match-replay).
 
 Full write-up: `docs/DETECTION.md`. Numbers: `docs/BENCHMARKS.md`.
 Code: `signals.py` (time series), `detect.py` (pure numpy), `pipeline.py`
@@ -589,6 +689,22 @@ Models download only when asked, from pinned revisions with checksums
 Bound to 127.0.0.1:8765 by default. JSON errors for user mistakes. Video
 responses support HTTP Range so `<video>` can seek.
 
+### Replay
+
+`GET /replay` opens the local viewer. Under `/api/replay/`, GET `jobs` or
+`result`, `video`, `parquet` with `?id=` for the latter three. PUT `video`
+with binary body, `X-Replay: 1` and query parameters `name,model,start,seconds`
+and optional `ocr=0|1`. Zero seconds means through the end. GET `ocr` checks
+the number reader. POST `full` with id reuses an upload.
+POST JSON to `sample` (start, seconds), `cancel` or `retry` (id), `edit`
+(id, revision, edit), `ask` (id, question, ollama) or `clip` (id, start, end).
+GET `profiles`, `history?profile=<uuid>` and `player?id=<job>&track=<id>`
+provide profile choices, linked appearances and per-sample player evidence.
+POST `coach` takes id, revision, track, frame, question and optional ollama.
+Player edit actions include profile, unlink, join, separate and bookmark. Open
+`/replay?player=<track>&frame=<sample>#<job>` to follow a saved play.
+Replay routes check local host and origin. Editor routes follow.
+
 ### GET
 
 | Path | Returns |
@@ -714,7 +830,7 @@ uv run pytest -q
 uv run watch-the-goal --workspace /tmp/wtg-dev
 ```
 
-Tests build their own small videos with FFmpeg. About 10 seconds.
+Tests build their own small videos with FFmpeg. Replay unit tests run offline.
 `tests/test_skills.py` keeps `.agents/skills/` and `.claude/skills/` identical.
 Agent skills in the repo: soccer-vision, webapp-testing, video-qa,
 ffmpeg-essentials.
@@ -734,6 +850,18 @@ same change whenever a feature, improvement, bug fix, API, detection change,
 or pull request makes this briefing wrong.
 
 ### Scripts
+
+`uv run --group e2e --extra replay python scripts/e2e_replay.py --parquet`
+checks real Metrica playback in a temporary workspace. Add `--video clip.mp4`
+or `--ollama` with local models. `scripts/bench_replay.py` measures throughput,
+memory and optional labelled point matching.
+`uv run --group e2e --extra replay python scripts/e2e_players.py` tests
+selection, profiles across two windows, follow mode, coaching, outcomes,
+reports and mobile links. Add `--video clip.mp4 --ollama` to test local
+video selection and fragment reconnection on a clip with separated tracks
+and route a question through the local model.
+`uv run --group e2e python scripts/e2e_full_match.py <job-directory>` exercises
+a finished long replay with numbered returns in an isolated workspace.
 
 | Script | Role |
 | --- | --- |
@@ -779,7 +907,15 @@ the same form so the commit on main links back. See `AGENTS.md`.
 
 ## Known limitations
 
-- Suggestions come from sound and motion. The optional detector finds people,
+- Replay IDs, shirt groups, camera motion, role and
+  event estimates can be wrong. A ground-plane mapping cannot resolve
+  airborne balls. Partial views bias team measurements. Real video tactical
+  accuracy has not been established. Re-identification is match-local.
+  Occlusions, motion blur, overlapping games, reused numbers and similar kits
+  cause false links and fragmentation. Check OCR and joins before analysis.
+  Full results load in memory. Reduced sampling can miss fast actions.
+  Interceptions, recoveries and support runs are proximity heuristics.
+- Highlight suggestions come from sound and motion. The optional detector finds people,
   and the ball only near a marked goal (ball into the goal is measured on
   synthetic footage only, 2 of 3 goals). Quiet goals are easy to miss. Indoor domes and people walking
   past the lens cause false alarms.
@@ -805,6 +941,15 @@ tags and re-tune, auto-fill, match trim, timeline, match recap, MP4 export,
 optional YOLOX / RF-DETR and Ollama review.
 
 **Unreleased** (after 0.1.0):
+
+- Replay supports full recordings, resumable detection and OCR batches,
+  automatic re-identification, jersey evidence and reversible links.
+- Players adds a searchable roster, video and pitch selection, reusable
+  profiles, fragment review, Follow player, playhead statistics and coach,
+  highlight sequences, personal history and printable reports.
+- Match replay adds Metrica Sports tracking, local resumable video jobs,
+  synchronized pitch and video, reviewable tracks and events, tactical
+  overlays, timestamp-linked analyst tools and report, tracking and clip exports.
 
 - Reimporting a phone video while its preview is pending reuses the running
   job so two encoders cannot overwrite each other's work.
