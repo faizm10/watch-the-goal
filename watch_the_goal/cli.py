@@ -82,12 +82,12 @@ def run_models(argv: list[str]) -> int:
     from .vision import models
 
     ap = argparse.ArgumentParser(prog="watch-the-goal models",
-                                 description="List or download the optional person-detector models.")
+                                 description="List or download the optional detector and jersey OCR models.")
     ap.add_argument("action", nargs="?", choices=["list", "download"], default="list")
-    ap.add_argument("names", nargs="*", help=f"models to download: {', '.join(models.MODELS)}")
+    ap.add_argument("names", nargs="*", help=f"models to download: {', '.join(models.registry())}")
     args = ap.parse_args(argv)
     if args.action == "list":
-        for m in models.status():
+        for m in models.status(include_ocr=True):
             state = "downloaded" if m["downloaded"] else "not downloaded"
             print(f"{m['name']:12} {m['size'] / 1e6:5.0f} MB  {m['license']:10}  {state}  {m['path']}")
             print(f"{'':12} {m['description']}; {m['source']}")
