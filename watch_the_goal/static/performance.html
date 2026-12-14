@@ -11,13 +11,24 @@
   <body>
     <header>
       <div class="wrap row">
-        <a href="/" class="brand">Watch the Goal</a>
+        <a class="brand row" href="/"
+          ><svg width="36" height="32" viewBox="0 0 36 32" aria-hidden="true">
+            <path
+              d="M2 27V6h28v21M2 6l5-4h27v21l-4 4M30 6l4-4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            />
+            <path d="m7 11 8 10 10-10" stroke="currentColor" stroke-width="4" fill="none" />
+            <circle cx="16" cy="27" r="4" fill="currentColor" /></svg
+          >Watch the Goal</a
+        >
         <nav class="row">
           <a href="/">Reel editor</a><a href="/replay">Match replay</a
           ><a href="/performance" aria-current="page">Performance</a>
         </nav>
         <div class="spacer"></div>
-        <a href="/replay">Open replay ↗</a>
+        <a class="button primary" href="/replay">Open match replay</a>
       </div>
     </header>
     <main class="wrap personal">
@@ -31,6 +42,11 @@
         ><button class="primary" id="exportPlayer" hidden>Report ↓</button>
       </div>
       <p id="empty" role="status">Loading profiles…</p>
+      <ol id="howto" class="howto" hidden>
+        <li>Open a match in <a href="/replay">Match replay</a>.</li>
+        <li>Pick a player on the pitch or in the <strong>Players</strong> tab.</li>
+        <li>Choose <strong>Edit player</strong>, enter a name and save. Their history starts here.</li>
+      </ol>
       <section id="appearances" hidden>
         <div class="field historyField">
           <div class="row">
