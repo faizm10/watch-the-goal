@@ -39,7 +39,7 @@
           <h1>Read the play.</h1>
           <p>Follow every run, inspect the space between lines and check the evidence behind a pass.</p>
           <button class="primary" id="demo">▶ Open Metrica Game 1</button>
-          <button id="upload">Import video</button>
+          <button id="upload">Import your own video</button>
           <small
             >90 seconds of real tracking from Metrica Sports. Downloads 64 MB on first use. No video is
             included.</small
@@ -82,7 +82,7 @@
             <h1 id="title"></h1>
           </div>
           <div class="spacer"></div>
-          <button id="openReview">Review</button><button id="export">Export ↓</button>
+          <button id="openReview" title="Correct tracks, calibrate the camera and confirm events">Review &amp; correct</button><button id="export">Export ↓</button>
         </div>
         <div class="layout">
           <div class="field">
@@ -92,7 +92,7 @@
               </div>
               <div class="spacer"></div>
               <label class="row"><input type="checkbox" id="trails" checked />Trails</label>
-              <select id="layer" aria-label="Pitch layer">
+              <select id="layer" aria-label="Pitch layer" title="What to draw on the pitch">
                 <option value="play">Live positions</option>
                 <option value="shape">Team shape</option>
                 <option value="control">Space control</option>
@@ -118,11 +118,11 @@
             <div id="hint"></div>
             <div class="transport">
               <div class="row">
-                <button id="play" class="primary" aria-label="Play or pause">▶</button>
-                <button id="back" aria-label="Previous sample">❮</button
-                ><button id="next" aria-label="Next sample">❯</button> <span class="mono" id="clock"></span>
+                <button id="play" class="primary" aria-label="Play or pause" title="Play / pause (Space)">▶</button>
+                <button id="back" aria-label="Previous sample" title="Step back (←)">❮</button
+                ><button id="next" aria-label="Next sample" title="Step forward (→)">❯</button> <span class="mono" id="clock"></span>
                 <div class="spacer"></div>
-                <select id="rate" aria-label="Playback speed">
+                <select id="rate" aria-label="Playback speed" title="Playback speed">
                   <option>0.25×</option>
                   <option>0.5×</option>
                   <option selected>1×</option>
@@ -157,7 +157,7 @@
                 <div id="rosterView">
                   <div class="row">
                     <h2>Players</h2>
-                    <span class="spacer"></span><a href="/performance">History ↗</a>
+                    <span class="spacer"></span><a href="/performance">Saved players →</a>
                   </div>
                   <input
                     type="search"
@@ -221,14 +221,14 @@
                       <div class="row">
                         <label class="row"><input type="checkbox" id="coachModel" />Local Ollama</label>
                         <div class="spacer"></div>
-                        <button id="coachAsk" class="primary">Ask ↗</button>
+                        <button id="coachAsk" class="primary">Ask</button>
                       </div>
                     </form>
                     <div id="feedback" aria-live="polite"></div>
                     <div id="suggestions"></div>
                   </details>
                   <div class="row playerLinks">
-                    <a href="/performance" id="history">History ↗</a>
+                    <a href="/performance" id="history">History →</a>
                     <div class="spacer"></div>
                     <button id="personalExport">Report ↓</button><button id="fix">Correct</button>
                   </div>
@@ -240,7 +240,7 @@
                   <h2>Camera view</h2>
                   <p>Pitch distances and possession are unavailable until you match the video to the pitch.</p>
                   <p>Choose a track to review its team and role. White markers have no team assignment.</p>
-                  <button id="calibrate">Review camera shot ↗</button>
+                  <button id="calibrate">Calibrate the camera →</button>
                 </div>
                 <div id="metrics">
                   <div class="row">
@@ -264,7 +264,7 @@
                     >Width × depth gives the footprint. Bands count players in three equal depth zones. The line
                     averages the three deepest outfield positions.</small
                   >
-                  <button class="wide" id="question">Ask about this match ↗</button>
+                  <button class="wide" id="question">Ask about this match →</button>
                 </div>
               </section>
               <section id="events" hidden>
@@ -289,7 +289,7 @@
                   <div class="row">
                     <label class="row"><input id="ollama" type="checkbox" />Local Ollama</label>
                     <div class="spacer"></div>
-                    <button class="primary" id="send">Ask ↗</button>
+                    <button class="primary" id="send">Ask</button>
                   </div>
                 </form>
                 <div id="answer" aria-live="polite"></div>
@@ -326,6 +326,7 @@
                   </div>
                 </div>
                 <h3>Track correction</h3>
+                <small id="correctHint">Select a player on the pitch or from the list above to correct their team, role or position.</small>
                 <div class="row">
                   <select id="team" aria-label="Team">
                     <option value="home">Home</option>
@@ -435,9 +436,9 @@
           >
         </div>
         <div class="row">
-          <label>Start (s)<input type="number" id="start" value="0" min="0" max="86400" required /></label>
+          <label>Start at (seconds)<input type="number" id="start" value="0" min="0" max="86400" required /></label>
           <label
-            >Length (s)<input type="number" id="seconds" placeholder="Full match" min="1" max="86400"
+            >Length (seconds)<input type="number" id="seconds" placeholder="Full match" min="1" max="86400"
           /></label>
         </div>
         <small
