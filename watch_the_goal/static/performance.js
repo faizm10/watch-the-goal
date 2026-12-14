@@ -121,8 +121,8 @@ $("trend").onchange = trends;
 async function boot() {
   const { profiles } = await load("profiles");
   if (!Object.keys(profiles).length) {
-    $("empty").textContent =
-      "Select a player in Match replay, then choose Edit player to save a profile and start a history.";
+    $("empty").textContent = "No saved players yet. Save a profile to start tracking a player across matches:";
+    $("howto").hidden = false;
     return;
   }
   const selector = $("profilePicker");
