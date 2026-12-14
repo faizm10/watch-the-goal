@@ -108,15 +108,18 @@ flags an estimate. Jump to the reading, inspect automatic links and use
 **Separate** in Review to reverse a mistaken match. Reviewed profile numbers
 take precedence. Estimates never link profiles between recordings.
 **Library** lists progress, failures, Cancel and Resume. **Review** maps four
-video/pitch point pairs to 105 × 68 m, with optional short optical-flow
+video/pitch point pairs to 105 × 68 m (the header button reads
+**Review & correct**, then **Done reviewing**), with optional short optical-flow
 propagation. An isolated green quadrilateral can propose corners for review.
 Until calibrated, a video shows image tracks only.
 
-Space plays or pauses, arrows step samples. Select a track, scrub the
+Space plays or pauses, arrows step samples (the play and step buttons show
+these shortcuts on hover). Select a track, scrub the
 possession ribbon, change speed or view trails, player/team heatmaps, mean
 pass links, nearest-player territory, pressure and options, or outfield
 shape. The side panel shows position, speed, distance, sprints, width,
-depth, footprint, defensive line and depth bands. **Events** seeks to,
+depth, footprint, defensive line and depth bands, with Home and Away
+labels on the possession split. **Events** seeks to,
 confirms or rejects estimates. **Review** can also add an event, change
 team/role, swap IDs forward within a shot, reposition a point, mark it
 missing or undo an edit. Export HTML, JSON, optional Parquet or a ±5 s
@@ -143,7 +146,8 @@ defending and training return replay links when evidence exists.
 plays, tactical review and position filters. Distance and sprint rates use
 valid movement time. Availability uses observed teammate control with
 opposition visible. Coverage stays visible. No summing overlapping windows
-or projecting to a full game. Download an HTML report for the current
+or projecting to a full game. With no saved players it lists the three
+steps to save a profile from Match replay. Download an HTML report for the current
 player through the playhead or for the filtered history.
 
 **Tactics** runs a single structured query with evidence links. Offline
@@ -950,6 +954,10 @@ optional YOLOX / RF-DETR and Ollama review.
 - Match replay adds Metrica Sports tracking, local resumable video jobs,
   synchronized pitch and video, reviewable tracks and events, tactical
   overlays, timestamp-linked analyst tools and report, tracking and clip exports.
+- Replay and Performance share one header. Navigation stays visible on
+  narrow windows, Review explains how to pick a track before correcting it,
+  the import dialog lays out the jersey-number option on one line, and
+  in-app actions no longer use the external-link arrow.
 
 - Reimporting a phone video while its preview is pending reuses the running
   job so two encoders cannot overwrite each other's work.
