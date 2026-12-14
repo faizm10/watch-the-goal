@@ -55,6 +55,22 @@ MODELS: dict[str, ModelFile] = {
 }
 
 
+JERSEY = ModelFile(
+    detector="jersey-crnn", filename="text_recognition_CRNN_EN_2021sep.onnx",
+    url="https://huggingface.co/opencv/text_recognition_crnn/resolve/"
+        "6487ac545965a2c277aff293e2fdded8b0e6f9b9/text_recognition_CRNN_EN_2021sep.onnx",
+    sha256="a84b1f6e11a65c2d733cb0cc1f014aae3f99051e3f11447dc282faa678eee544",
+    size=33823087, license="Apache-2.0",
+    source="OpenCV Zoo (https://huggingface.co/opencv/text_recognition_crnn)",
+    description="English CRNN for jersey digit recognition",
+)
+
+
+def registry():
+    # Keep text recognition out of the editor's person-detector picker.
+    return {**MODELS, JERSEY.detector: JERSEY}
+
+
 class ModelUnavailable(Exception):
     """The checkpoint for a detector isn't on this machine (or doesn't verify)."""
 
@@ -65,14 +81,14 @@ def model_dir() -> Path:
 
 
 def model_path(name: str) -> Path:
-    if name not in MODELS:
-        raise ModelUnavailable(f"Unknown detector {name!r}. Choose one of: {', '.join(MODELS)}.")
-    return model_dir() / MODELS[name].filename
+    if name not in registry():
+        raise ModelUnavailable(f"Unknown detector {name!r}. Choose one of: {', '.join(registry())}.")
+    return model_dir() / registry()[name].filename
 
 
 def require(name: str) -> Path:
     path = model_path(name)
-    spec = MODELS[name]
+    spec = registry()[name]
     if not path.exists():
         raise ModelUnavailable(
             f"The {name} model isn't downloaded ({spec.size / 1e6:.0f} MB). "
@@ -82,9 +98,9 @@ def require(name: str) -> Path:
     return path
 
 
-def status() -> list[dict]:
+def status(include_ocr=False) -> list[dict]:
     out = []
-    for name, spec in MODELS.items():
+    for name, spec in (registry() if include_ocr else MODELS).items():
         path = model_path(name)
         ready = path.exists() and path.stat().st_size == spec.size
         out.append({**asdict(spec), "name": name, "path": str(path), "downloaded": ready})
@@ -102,7 +118,7 @@ def sha256_of(path: Path) -> str:
 def download(name: str, progress: Callable[[float], None] | None = None) -> Path:
     """Fetch one checkpoint, verify it, and move it into place."""
     path = model_path(name)
-    spec = MODELS[name]
+    spec = registry()[name]
     if path.exists() and path.stat().st_size == spec.size and sha256_of(path) == spec.sha256:
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
