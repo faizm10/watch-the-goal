@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Player history · Watch the Goal</title>
+    <link rel="stylesheet" href="/static/replay.css" />
+    <link rel="icon" href="data:," />
+    <script type="module" src="/static/performance.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <a href="/" class="brand">Watch the Goal</a>
+        <nav class="row">
+          <a href="/">Reel editor</a><a href="/replay">Match replay</a
+          ><a href="/performance" aria-current="page">Performance</a>
+        </nav>
+        <div class="spacer"></div>
+        <a href="/replay">Open replay ↗</a>
+      </div>
+    </header>
+    <main class="wrap personal">
+      <div class="row title">
+        <div>
+          <div class="eyebrow">Performance history</div>
+          <h1 id="who">Player profiles</h1>
+        </div>
+        <div class="spacer"></div>
+        <select aria-label="Player profile" id="profilePicker" hidden></select
+        ><button class="primary" id="exportPlayer" hidden>Report ↓</button>
+      </div>
+      <p id="empty" role="status">Loading profiles…</p>
+      <section id="appearances" hidden>
+        <div class="field historyField">
+          <div class="row">
+            <h2>Movement trends</h2>
+            <div class="spacer"></div>
+            <select id="roleFilter" aria-label="Compare position"></select>
+            <select id="trend" aria-label="Metric">
+              <option value="distance">Metres / tracked min</option>
+              <option value="sprints">Sprints / tracked min</option>
+              <option value="open">Passing availability</option>
+            </select>
+          </div>
+          <small
+            >One bar per replay window. Movement rates use only timed intervals. Passing availability uses
+            visible teammate possession. Compare similar positions and coverage.</small
+          >
+          <div id="trendList"></div>
+        </div>
+        <div class="row title">
+          <h2>Match history</h2>
+          <small>Each window stands alone, including any overlap.</small>
+        </div>
+        <div id="historyList"></div>
+      </section>
+    </main>
+  </body>
+</html>
