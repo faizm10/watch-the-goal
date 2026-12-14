@@ -132,3 +132,10 @@ and FFmpeg. Reference projects were studied without copying code or skills.
 - [FFmpeg skill](https://github.com/kajisho5/ffmpeg-skill) and
   [EditAtlas video-check](https://github.com/EditAtlas/skills/tree/main/skills/video-check)
   informed source probing, audio comparisons and reviewing flagged frames.
+
+## Match replay
+
+- The optional Game 1 importer downloads [Metrica Sports sample data](https://github.com/metrica-sports/sample-data/tree/e706dd506b360d69d9d123d5b8026e7294b13996) on request. Credit Metrica Sports for public use. The data is not shipped or relicensed under this project's MIT license.
+- [pitch-replay](https://github.com/Sujar-Henry/pitch-replay/tree/268f8e729e4966b595727461cf60b19bca85b787) by Sujar Henry (MIT) was studied as an architectural reference. No upstream code or assets are bundled.
+- [Apache Arrow / PyArrow](https://arrow.apache.org/) (Apache-2.0, tested 26.0.1) is optional for Parquet export. The Ollama planner was tested with a separately installed Qwen3.5 4B model. No model weights are bundled.
+- The optional [OpenCV Zoo English CRNN](https://huggingface.co/opencv/text_recognition_crnn/tree/6487ac545965a2c277aff293e2fdded8b0e6f9b9) is downloaded separately under the repository's [Apache-2.0 license](https://huggingface.co/opencv/text_recognition_crnn/blob/6487ac545965a2c277aff293e2fdded8b0e6f9b9/LICENSE). `text_recognition_CRNN_EN_2021sep.onnx` is 33,823,087 bytes, SHA-256 `a84b1f6e11a65c2d733cb0cc1f014aae3f99051e3f11447dc282faa678eee544`.
