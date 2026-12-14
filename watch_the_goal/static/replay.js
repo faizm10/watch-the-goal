@@ -161,7 +161,7 @@ window.onkeydown = (e) => {
 function tab(name) {
   $("review").hidden = name !== "review";
   $("selection").hidden = name === "players";
-  $("openReview").textContent = name === "review" ? "Close review" : "Review";
+  $("openReview").textContent = name === "review" ? "Done reviewing" : "Review & correct";
   for (const b of document.querySelectorAll("[data-tab]")) {
     b.classList.toggle("active", b.dataset.tab === name);
     $(b.dataset.tab).hidden = b.dataset.tab !== name;
@@ -197,6 +197,7 @@ function select(id) {
   $("team").value = player?.team || "";
   $("role").value = player?.role || "player";
   for (const el of ["team", "role", "assign", "other", "swap"]) $(el).disabled = !id || id === "ball";
+  $("correctHint").hidden = !!id && id !== "ball";
   $("other").replaceChildren(
     ...[...new Set([...Object.keys(frame().points), ...Object.keys(data.stats).slice(0, 300)])]
       .filter((p) => p !== id && p !== "ball")
@@ -251,7 +252,7 @@ function render() {
         .filter(Boolean)
         .join(" · ")
     : f.owner
-      ? "Estimated control · " + f.owner
+      ? "In possession: " + f.owner + " (estimated)"
       : "No clear possession";
   $("detail").replaceChildren(make("strong", desc));
   if (selected && p?.x != null)
@@ -313,11 +314,12 @@ function report() {
     part.style.width = (100 * value) / n + "%";
     bar.append(part);
   }
-  row.append(
-    make("strong", a + b ? ((100 * a) / n).toFixed(1) + "%" : "—", "blue"),
-    make("div", "", "spacer"),
-    make("strong", a + b ? ((100 * b) / n).toFixed(1) + "%" : "—", "red"),
-  );
+  const share = (value, team, style) => {
+    const cell = make("div", "", "share" + (team === "away" ? " right" : ""));
+    cell.append(make("small", team === "home" ? "Home" : "Away"), make("strong", a + b ? ((100 * value) / n).toFixed(1) + "%" : "—", style));
+    return cell;
+  };
+  row.append(share(a, "home", "blue"), make("div", "", "spacer"), share(b, "away", "red"));
   const unknown = make("span", "", "");
   unknown.style.flex = "1";
   bar.insertBefore(unknown, bar.lastChild);
@@ -327,7 +329,7 @@ function report() {
     make(
       "small",
       ((n - a - b) / data.fps).toFixed(1) +
-        " s unassigned · nearest player within 2 m of the ball. Full window.",
+        " s with no clear owner. Possession goes to the nearest player within 2 m of the ball, across the whole window.",
     ),
   );
 }
@@ -354,7 +356,8 @@ function events() {
     }
     list.append(entry);
   }
-  if (!list.childElementCount) list.append(make("p", "No events for this view. Use Review to add one."));
+  if (!list.childElementCount)
+    list.append(make("p", "No events match this filter. Pick another type, or use Review & correct to add one."));
 }
 $("filter").replaceChildren(option("All events", ""), ...kinds.map((k) => option(k, k)));
 $("kind").replaceChildren(...kinds.map((k) => option(k === "pass" ? "completed pass" : k, k)));
