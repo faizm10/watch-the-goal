@@ -252,7 +252,7 @@ export function playerTools({ state, choose, jump, change, pause, request, tab, 
     $("shirt").className = "badge " + (p.team || "");
     $("playerName").textContent = name(player, p);
     $("playerRole").textContent = [player, p.team || "Unassigned", p.position || p.role].join(" · ");
-    $("history").textContent = p.profile ? "History ↗" : "Save profile";
+    $("history").textContent = p.profile ? "History →" : "Save profile";
     $("history").href = p.profile ? "/performance#" + p.profile : "#";
     $("history").onclick = p.profile
       ? null
