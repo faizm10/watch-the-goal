@@ -276,3 +276,14 @@ Defaults stay **`detector: none`** and **AI review off**.
 - **ByteTrack.** Not integrated (section 3).
 - **Buildup.** The one real goal still starts 4.5 s late with every
   configuration. One click fixes it; the signals alone could not.
+
+## Match replay
+
+2026-12-14, Apple M4, 16 GB, Python 3.15.2, OpenCV 5.1.0 CPU. One run per detector in a fresh process, same seven seconds of private 1080p outdoor football, 35 samples, no tiling. [Commands and scoring protocol](REPLAY.md#reproduction-and-next-milestones). Wall time includes local copy, probe, preview, inference, tracking and reading results. Peak memory is Python process RSS including native libraries, excluding child processes and browser. Median detector time includes shirt sampling.
+
+| Detector | Wall s | Samples/s | Median ms | Peak MiB | Person observations | Samples with ball candidate |
+|---|---:|---:|---:|---:|---:|---:|
+| RF-DETR Nano | 4.50 | 7.78 | 78.8 | 559 | 537 | 27 |
+| YOLOX-S | 3.13 | 11.17 | 57.3 | 310 | 355 | 2 |
+
+These are counts on unlabelled footage. False positives, misses and switches are possible. No accuracy conclusion. A separate headless Chromium run at 1440 × 900 opened the first 90 seconds of **Metrica Sports** Game 1 in 2.82 s including download and polling. 2,250 samples and 51,032 sparse point rows were exported. During playback the browser delivered about 60 animation callbacks/s with a 16.8 ms p95 interval over 64 intervals. The pitch advances at 25 Hz. This measures callback cadence, not GPU time. Network and thermal conditions vary. A seven-second RF-DETR upload reached the viewer in 5.70 s. A 5 s excerpt decoded at 1920 × 1080 with matching H.264 and AAC stream durations. Camera projection and event accuracy remain unvalidated on real labels.
