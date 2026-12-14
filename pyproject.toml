@@ -37,6 +37,9 @@ Changelog = "https://github.com/faizm10/watch-the-goal/blob/main/CHANGELOG.md"
 [project.optional-dependencies]
 # Optional: let Claude, OpenAI or Gemini write reel captions (text only; see writer.py).
 ai = ["anthropic>=2.14", "openai>=3.59", "google-genai>=2.33"]
+replay = [
+    "pyarrow>=18",
+]
 
 [project.scripts]
 watch-the-goal = "watch_the_goal.cli:main"
