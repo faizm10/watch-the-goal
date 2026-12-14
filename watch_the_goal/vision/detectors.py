@@ -70,6 +70,10 @@ class _Base:
         """People and balls in ``image``."""
         raise NotImplementedError
 
+    def detect_objects(self, frame: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """People and sports balls from one full-frame forward pass."""
+        return self._infer(frame)
+
     def detect(self, frame: np.ndarray) -> np.ndarray:
         cols, rows = self.tiles
         if cols * rows <= 1:
