@@ -17,6 +17,10 @@ for the group chat.
 Everything runs on your machine: no account, no upload, no GPU. Your original
 files are never modified.
 
+**[Match replay](docs/REPLAY.md)** adds a local tactical viewer. Explore real
+Metrica Sports tracking or analyse a full recording, check inferred events,
+and ask a local analyst questions with replay links.
+
 ![Reviewing a suggested goal](docs/screenshot.png)
 
 ## Quickstart
@@ -39,7 +43,37 @@ uv run watch-the-goal ./worker-fc-vs-naanstop.mp4   # or open a recording straig
 Projects and exports live in `~/WatchTheGoal` (change it with `--workspace`).
 Without uv: `pip install .` then `watch-the-goal`.
 
-## How to use it
+## Try match replay
+
+Open **Match replay** from the editor or visit
+[the replay room](http://127.0.0.1:8765/replay). **Open Metrica Game 1**
+loads 90 seconds of real [Metrica Sports sample data](https://github.com/metrica-sports/sample-data)
+(about 64 MB on first use, tracking only). Select a player, switch to
+**Player heatmap** or ask **Who covered the most ground?** under Tactics.
+
+Click a player on the pitch or camera view, or search **Players**. Choose
+**Edit player** to save a profile. Use **Follow player** to see their trail,
+**Full window** to review every tracked sample and **Player coach** for
+timestamped feedback. Reuse the profile in another replay to compare
+[performance history](http://127.0.0.1:8765/performance), reopen saved
+plays and download a report. Each window has its own tracking coverage.
+
+For local video, download a detector with
+`uv run watch-the-goal models download rfdetr-nano`. Import an MP4 or MOV
+and leave length blank for the whole match. For an existing upload, use
+**Library → Process full match**. Install the optional local number reader
+in Import or with `uv run watch-the-goal models download jersey-crnn`.
+Search Players by jersey number. Inspect estimated readings and automatic
+links before saving a profile. **Separate** reverses a mistaken link.
+Open **Review** to align four video landmarks
+with the pitch. Check inferred identities, mapping and event candidates
+before relying on measurements. For optional Parquet export start with
+`uv run --extra replay watch-the-goal`. Ollama is optional.
+
+[Setup, assumptions, architecture and research](docs/REPLAY.md) ·
+[Replay benchmarks](docs/BENCHMARKS.md#match-replay)
+
+## How to use the reel editor
 
 1. **Import.** Click **Add videos** to choose files or paste a file or folder
    path, or drop files anywhere on the page. MP4, MOV, M4V, MKV and WebM all work, including iPhone HEVC and
