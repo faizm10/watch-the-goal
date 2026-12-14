@@ -973,3 +973,65 @@ progress {
   min-width: 0;
   flex: 1;
 }
+
+/* Usability refinements */
+dialog input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+dialog label.row {
+  display: flex;
+}
+.entry button + button {
+  margin-left: 6px;
+}
+.share {
+  display: grid;
+}
+.share.right {
+  text-align: right;
+}
+.share small {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+#correctHint {
+  display: block;
+  margin: 4px 0 8px;
+}
+a.button {
+  display: inline-block;
+  border-radius: 7px;
+  padding: 8px 12px;
+  font: 600 13px/1.3 system-ui;
+}
+.howto {
+  color: var(--muted);
+  line-height: 2;
+  padding-left: 20px;
+}
+.howto a {
+  color: var(--blue);
+}
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+@media (max-width: 960px) {
+  header .wrap {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 10px 0 0;
+    row-gap: 4px;
+  }
+  nav.row {
+    display: flex;
+    order: 3;
+    width: 100%;
+    margin: 0;
+    height: 42px;
+    gap: 20px;
+  }
+}
