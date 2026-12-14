@@ -18,6 +18,8 @@ from .export import SIZES, ExportError
 from .media import MediaError, extract_frame
 from .pipeline import DETECTORS
 from .project import ProjectError
+from .replay import api as replay_api
+from .replay.jobs import ReplayJobs
 from .vision.framing import pan_from_point
 from .vision.models import ModelUnavailable
 
@@ -28,6 +30,7 @@ MAX_LIVE_FRAME = 8 << 20  # bytes; a 1080p JPEG is well under 1 MB
 
 
 class Handler(BaseHTTPRequestHandler):
+    replays: ReplayJobs
     app: App  # set by make_server
     server_version = "WatchTheGoal/0.1"
 
@@ -135,6 +138,14 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         path, query = url.path, parse_qs(url.query)
         try:
+            if path == "/static/Barlow-SemiBold.ttf":
+                return self.send_file(STATIC.parent / "assets" / "Barlow-SemiBold.ttf", "font/ttf", cache=True)
+            if path == "/performance":
+                return self.send_file(STATIC / "performance.html", "text/html; charset=utf-8")
+            if path == "/replay":
+                return self.send_file(STATIC / "replay.html", "text/html; charset=utf-8")
+            if path.startswith("/api/replay/"):
+                return replay_api.handle(self)
             if path in ("/", "/index.html"):
                 return self.send_file(STATIC / "index.html", "text/html; charset=utf-8")
             if path.startswith("/static/"):
@@ -227,6 +238,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PUT(self):
         url = urlparse(self.path)
+        if url.path.startswith("/api/replay/"):
+            try:
+                return replay_api.handle(self)
+            except USER_ERRORS as exc:
+                return self.send_error_json(str(exc))
         if url.path != "/api/upload":
             return self.send_error_json("Not found", 404)
         name = unquote(parse_qs(url.query).get("name", ["video.mp4"])[0])
@@ -246,6 +262,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         path = url.path
         try:
+            if path.startswith("/api/replay/"):
+                return replay_api.handle(self)
             if m := re.fullmatch(r"/api/sources/(\w+)/live", path):
                 # A JPEG of the frame the browser is showing, not JSON.
                 length = int(self.headers.get("Content-Length") or 0)
@@ -434,8 +452,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error_json(str(exc))
 
 
+class LocalServer(ThreadingHTTPServer):
+    def server_close(self):
+        self.RequestHandlerClass.replays.close()
+        super().server_close()
+
+
 def make_server(app: App, host: str, port: int) -> ThreadingHTTPServer:
-    handler = type("BoundHandler", (Handler,), {"app": app})
-    server = ThreadingHTTPServer((host, port), handler)
+    handler = type("BoundHandler", (Handler,), {"app": app, "replays": ReplayJobs(app.project.workspace)})
+    server = LocalServer((host, port), handler)
     server.daemon_threads = True
     return server
