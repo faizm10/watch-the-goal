@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Match replay · Watch the Goal</title>
+    <link rel="stylesheet" href="/static/replay.css" />
+    <link rel="icon" href="data:," />
+    <script type="module" src="/static/replay.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <a class="brand row" href="/"
+          ><svg width="36" height="32" viewBox="0 0 36 32" aria-hidden="true">
+            <path
+              d="M2 27V6h28v21M2 6l5-4h27v21l-4 4M30 6l4-4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            />
+            <path d="m7 11 8 10 10-10" stroke="currentColor" stroke-width="4" fill="none" />
+            <circle cx="16" cy="27" r="4" fill="currentColor" /></svg
+          >Watch the Goal</a
+        >
+        <nav class="row">
+          <a href="/">Reel editor</a><a href="/replay" aria-current="page">Match replay</a
+          ><a href="/performance">Performance</a>
+        </nav>
+        <div class="spacer"></div>
+        <button id="library">Library</button><button class="primary" id="add">＋ Import</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="notice" role="alert" hidden></div>
+      <section id="intro" hidden>
+        <div>
+          <span class="eyebrow">Match replay</span>
+          <h1>Read the play.</h1>
+          <p>Follow every run, inspect the space between lines and check the evidence behind a pass.</p>
+          <button class="primary" id="demo">▶ Open Metrica Game 1</button>
+          <button id="upload">Import video</button>
+          <small
+            >90 seconds of real tracking from Metrica Sports. Downloads 64 MB on first use. No video is
+            included.</small
+          >
+        </div>
+        <svg viewBox="0 0 480 360" aria-hidden="true">
+          <g transform="rotate(-13 240 180)">
+            <path
+              d="M35 42H445V318H35Z M240 42V318 M445 102H383V258H445 M445 148H423V212H445 M35 102H97V258H35 M35 148H57V212H35"
+              fill="none"
+              stroke="#638994"
+              stroke-width="2"
+            />
+            <circle cx="240" cy="180" r="37" fill="none" stroke="#638994" stroke-width="2" />
+            <path
+              d="M104 233Q143 133 222 112T373 154L354 125M373 154L338 157"
+              fill="none"
+              stroke="#ffdc79"
+              stroke-width="4"
+              stroke-dasharray="8 6"
+            />
+            <g fill="#65d2ff" stroke="#fff" stroke-width="3">
+              <circle cx="104" cy="233" r="13" />
+              <circle cx="222" cy="112" r="13" />
+              <circle cx="340" cy="213" r="13" />
+            </g>
+            <path
+              d="m250 241 18 18m0-18-18 18m45-125 18 18m0-18-18 18m70 45 18 18m0-18-18 18"
+              stroke="#ff806d"
+              stroke-width="7"
+              stroke-linecap="round"
+            />
+          </g>
+        </svg>
+      </section>
+      <section id="work" hidden>
+        <div class="row title">
+          <div>
+            <div id="provenance" class="eyebrow"></div>
+            <h1 id="title"></h1>
+          </div>
+          <div class="spacer"></div>
+          <button id="openReview">Review</button><button id="export">Export ↓</button>
+        </div>
+        <div class="layout">
+          <div class="field">
+            <div class="tools row">
+              <div class="row legend">
+                <i class="home"></i>Home <i class="away"></i>Away <i class="ball"></i>Ball
+              </div>
+              <div class="spacer"></div>
+              <label class="row"><input type="checkbox" id="trails" checked />Trails</label>
+              <select id="layer" aria-label="Pitch layer">
+                <option value="play">Live positions</option>
+                <option value="shape">Team shape</option>
+                <option value="control">Space control</option>
+                <option value="options">Passing options</option>
+                <option value="passes">Pass network</option>
+                <option value="home">Home heatmap</option>
+                <option value="away">Away heatmap</option>
+                <option value="player">Player heatmap</option>
+              </select>
+            </div>
+            <div class="viewer">
+              <canvas
+                id="pitch"
+                width="1368"
+                height="924"
+                aria-label="Match pitch. Click a player to inspect their movement."
+              ></canvas>
+              <div id="camera" hidden>
+                <video id="video" muted playsinline preload="auto"></video
+                ><canvas id="overlay" aria-label="Video tracking overlay"></canvas>
+              </div>
+            </div>
+            <div id="hint"></div>
+            <div class="transport">
+              <div class="row">
+                <button id="play" class="primary" aria-label="Play or pause">▶</button>
+                <button id="back" aria-label="Previous sample">❮</button
+                ><button id="next" aria-label="Next sample">❯</button> <span class="mono" id="clock"></span>
+                <div class="spacer"></div>
+                <select id="rate" aria-label="Playback speed">
+                  <option>0.25×</option>
+                  <option>0.5×</option>
+                  <option selected>1×</option>
+                  <option>1.5×</option>
+                  <option>2×</option>
+                </select>
+                <button id="sound" hidden>Unmute</button>
+              </div>
+              <div class="rail">
+                <canvas id="ribbon" height="50" width="1500"></canvas
+                ><input type="range" id="seek" aria-label="Match timeline" min="0" step="1" value="0" />
+              </div>
+              <div class="row key">
+                <span>Possession</span><i class="home"></i><i class="away"></i><i></i> Unknown
+                <span class="spacer"></span>◆ Events
+              </div>
+            </div>
+          </div>
+          <aside>
+            <div class="tabs row">
+              <button data-tab="report" class="active">Overview</button>
+              <button data-tab="players">Players</button>
+              <button data-tab="ask">Tactics</button>
+              <button data-tab="events">Events</button>
+            </div>
+            <div class="body">
+              <div id="selection">
+                <select id="track" aria-label="Select a player"></select>
+                <div id="detail"></div>
+              </div>
+              <section id="players" hidden>
+                <div id="rosterView">
+                  <div class="row">
+                    <h2>Players</h2>
+                    <span class="spacer"></span><a href="/performance">History ↗</a>
+                  </div>
+                  <input
+                    type="search"
+                    id="search"
+                    placeholder="Name, number, position or team"
+                    aria-label="Search players"
+                  />
+                  <div id="roster"></div>
+                </div>
+                <div id="focus" hidden>
+                  <div class="row">
+                    <button id="rosterBack">‹ Roster</button>
+                    <div class="spacer"></div>
+                    <button id="identity">Edit player</button>
+                  </div>
+                  <div class="row playerHeading">
+                    <strong id="shirt"></strong>
+                    <div>
+                      <h2 id="playerName"></h2>
+                      <small id="playerRole"></small>
+                    </div>
+                  </div>
+                  <div id="readings" hidden></div>
+                  <div class="row">
+                    <button class="primary" id="follow" aria-pressed="false">Follow player</button
+                    ><label class="row"><input type="checkbox" id="dim" checked />Dim others</label>
+                  </div>
+                  <div class="row snapshot">
+                    <span id="visibility"></span><span class="spacer"></span><span id="through"></span>
+                  </div>
+                  <div id="movement"></div>
+                  <div class="row">
+                    <button id="heat">Heatmap</button><button id="bookmark">☆ Save play</button
+                    ><button id="endWindow" title="Jump to the final sample">Full window</button>
+                  </div>
+                  <details id="advanced">
+                    <summary>Performance details</summary>
+                    <div id="figures"></div>
+                  </details>
+                  <h3>Player moments</h3>
+                  <div class="row" id="sequence">
+                    <button id="prevMoment" aria-label="Previous player moment">❮</button
+                    ><button id="highlights">▶ Highlights</button
+                    ><button id="nextMoment" aria-label="Next player moment">❯</button>
+                  </div>
+                  <div id="moments"></div>
+                  <small id="sequenceNote"></small>
+                  <details id="coaching">
+                    <summary>Player coach</summary>
+                    <small
+                      >Answers use samples through the playhead. Choose Full window to include the entire
+                      replay.</small
+                    >
+                    <form id="coachForm">
+                      <textarea
+                        id="coachQuestion"
+                        required
+                        maxlength="500"
+                        placeholder="How did I perform?"
+                      ></textarea>
+                      <div class="row">
+                        <label class="row"><input type="checkbox" id="coachModel" />Local Ollama</label>
+                        <div class="spacer"></div>
+                        <button id="coachAsk" class="primary">Ask ↗</button>
+                      </div>
+                    </form>
+                    <div id="feedback" aria-live="polite"></div>
+                    <div id="suggestions"></div>
+                  </details>
+                  <div class="row playerLinks">
+                    <a href="/performance" id="history">History ↗</a>
+                    <div class="spacer"></div>
+                    <button id="personalExport">Report ↓</button><button id="fix">Correct</button>
+                  </div>
+                </div>
+              </section>
+              <section id="report">
+                <div id="identityOverview" hidden></div>
+                <div id="coverage" hidden>
+                  <h2>Camera view</h2>
+                  <p>Pitch distances and possession are unavailable until you match the video to the pitch.</p>
+                  <p>Choose a track to review its team and role. White markers have no team assignment.</p>
+                  <button id="calibrate">Review camera shot ↗</button>
+                </div>
+                <div id="metrics">
+                  <div class="row">
+                    <h2>Possession</h2>
+                    <div class="spacer"></div>
+                    <span class="tag">Estimated</span>
+                  </div>
+                  <div id="shares"></div>
+                  <h2>Team shape <small>At playhead</small></h2>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Outfield</th>
+                        <th>Home</th>
+                        <th>Away</th>
+                      </tr>
+                    </thead>
+                    <tbody id="shape"></tbody>
+                  </table>
+                  <small
+                    >Width × depth gives the footprint. Bands count players in three equal depth zones. The line
+                    averages the three deepest outfield positions.</small
+                  >
+                  <button class="wide" id="question">Ask about this match ↗</button>
+                </div>
+              </section>
+              <section id="events" hidden>
+                <div class="row">
+                  <h2>Events</h2>
+                  <div class="spacer"></div>
+                  <select id="filter" aria-label="Filter events"></select>
+                </div>
+                <small>Estimates from tracking. Select a time to check the play.</small>
+                <div id="list"></div>
+              </section>
+              <section id="ask" hidden>
+                <h2>Match analyst</h2>
+                <small>Ask about this window. Select a timestamp to see the supporting play.</small>
+                <form id="query">
+                  <textarea
+                    id="prompt"
+                    maxlength="500"
+                    required
+                    placeholder="Who covered the most ground?"
+                  ></textarea>
+                  <div class="row">
+                    <label class="row"><input id="ollama" type="checkbox" />Local Ollama</label>
+                    <div class="spacer"></div>
+                    <button class="primary" id="send">Ask ↗</button>
+                  </div>
+                </form>
+                <div id="answer" aria-live="polite"></div>
+                <div id="ideas">
+                  <button>Who was under the most pressure?</button><button>Show me turnovers</button
+                  ><button>Who had the most passing options?</button
+                  ><button>Where are our defensive gaps?</button
+                  ><button>Show overloads on our left flank</button><button>Compare team width</button>
+                </div>
+              </section>
+              <section id="review" hidden>
+                <div class="row">
+                  <h2>Review</h2>
+                  <div class="spacer"></div>
+                  <button id="undo">Undo</button>
+                </div>
+                <div id="mapping">
+                  <p>
+                    Match four landmarks on the video to the same points on the pitch. Use widely spaced points.
+                    A fixed mapping covers the whole shot.
+                  </p>
+                  <label class="row"
+                    ><input type="checkbox" id="motion" />Follow pan or zoom (experimental)</label
+                  >
+                  <small>Motion tracking stops at weak links or 5 s either side. Check for drift.</small>
+                  <select id="direction" aria-label="Home attack direction">
+                    <option value="unknown">Direction unknown</option>
+                    <option value="right">Home attacks right</option>
+                    <option value="left">Home attacks left</option>
+                  </select>
+                  <div class="row">
+                    <button id="map">Calibrate shot</button><button id="suggest" hidden>Use proposal</button
+                    ><button id="apply" hidden>Apply</button>
+                  </div>
+                </div>
+                <h3>Track correction</h3>
+                <div class="row">
+                  <select id="team" aria-label="Team">
+                    <option value="home">Home</option>
+                    <option value="away">Away</option>
+                    <option value="">Unknown</option>
+                  </select>
+                  <select id="role" aria-label="Role">
+                    <option>player</option>
+                    <option>keeper</option>
+                    <option>referee</option>
+                  </select>
+                  <button id="assign">Save</button>
+                </div>
+                <div class="row">
+                  <select id="other" aria-label="Second player"></select
+                  ><button id="swap">Swap IDs from here</button>
+                </div>
+                <div class="row">
+                  <button id="place">Set position</button><button id="remove">Mark missing</button>
+                </div>
+                <div id="autoLinks" hidden>
+                  <h3>Automatic links</h3>
+                  <select class="wide" id="linked" aria-label="Linked fragment"></select>
+                  <div class="row">
+                    <button id="inspectLink">Show evidence</button><button id="separate">Separate</button>
+                  </div>
+                  <small>Separate restores this fragment as its own track. Undo reverses it.</small>
+                </div>
+                <input
+                  type="search"
+                  id="findFragment"
+                  placeholder="Find fragment by ID or number"
+                  aria-label="Find fragment"
+                  hidden
+                />
+                <div class="row">
+                  <select id="fragment" aria-label="Non-overlapping fragment"></select
+                  ><button id="previewFragment">Preview</button><button id="join">Reconnect</button>
+                </div>
+                <small id="joinNote"></small>
+                <h3>Confirm event here</h3>
+                <small id="actorLabel"></small>
+                <div class="row">
+                  <select id="kind" aria-label="Event type"></select
+                  ><button id="mark">Add event</button>
+                </div>
+                <small id="revision"></small>
+              </section>
+            </div>
+          </aside>
+        </div>
+        <footer id="credit"></footer>
+      </section>
+    </main>
+    <dialog id="profileDialog">
+      <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+      <h2>Player profile</h2>
+      <form id="profileForm">
+        <label>Saved player<select id="existing"></select></label>
+        <label>Player name<input required id="fullName" maxlength="64" autocomplete="off" /></label>
+        <div class="row">
+          <label
+            >Jersey number<input id="number" inputmode="numeric" pattern="[0-9]{0,3}" maxlength="3"
+          /></label>
+          <label
+            >Team<select id="profileTeam">
+              <option value="home">Home</option>
+              <option value="away">Away</option>
+              <option value="">Unknown</option>
+            </select></label
+          >
+        </div>
+        <label>Position<select id="position"></select></label>
+        <label>Match date (optional)<input type="date" id="played" /></label>
+        <small
+          >Choose the same saved player on another replay to link history. Details here apply to this
+          window.</small
+        >
+        <button id="saveProfile" class="wide primary">Save profile</button>
+        <button id="unlink" type="button" class="wide">Unlink this appearance</button>
+      </form>
+    </dialog>
+    <dialog id="imports">
+      <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+      <h2>Import a match</h2>
+      <form id="source">
+        <label
+          >Source<select id="type">
+            <option value="video">Local video</option>
+            <option value="sample">Metrica Sports · Game 1</option>
+          </select></label
+        >
+        <div id="videoFields">
+          <label>MP4 or MOV<input id="file" type="file" accept=".mp4,.mov,.m4v" /></label>
+          <label
+            >Detector<select id="model">
+              <option value="rfdetr-nano">RF-DETR Nano</option>
+              <option value="yolox">YOLOX-S</option>
+            </select></label
+          >
+          <label class="row"><input type="checkbox" id="ocr" disabled />Read jersey numbers locally</label>
+          <button type="button" id="getOcr" hidden>Download number reader · 34 MB</button>
+          <small id="ocrStatus"></small>
+          <small
+            >Footage stays in this workspace. Use a fixed wide shot for calibration. Download detectors in Reel
+            editor → Settings.</small
+          >
+        </div>
+        <div class="row">
+          <label>Start (s)<input type="number" id="start" value="0" min="0" max="86400" required /></label>
+          <label
+            >Length (s)<input type="number" id="seconds" placeholder="Full match" min="1" max="86400"
+          /></label>
+        </div>
+        <small
+          >Leave length blank to process through the end. Videos over 10 minutes use 2 samples per second. Keep
+          the app running or resume from Library.</small
+        >
+        <button class="primary wide" id="submit">Start processing</button>
+      </form>
+    </dialog>
+    <dialog id="jobs">
+      <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+      <h2>Replay library</h2>
+      <div id="queue"></div>
+    </dialog>
+    <dialog id="exports">
+      <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+      <h2>Export analysis</h2>
+      <button class="wide" id="summary">Tactical report · HTML</button
+      ><button class="wide" id="json">Tracking &amp; events · JSON</button
+      ><button class="wide" id="parquet">Tracking · Parquet</button>
+      <button class="wide" id="clip">Video · 5s before and after</button
+      ><small>Exports include your corrections. Credit Metrica Sports when sharing analysis of Game 1.</small>
+    </dialog>
+  </body>
+</html>
