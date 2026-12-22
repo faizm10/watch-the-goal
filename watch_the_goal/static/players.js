@@ -92,7 +92,7 @@ export function playerTools({ state, choose, jump, change, pause, request, tab, 
     $("findFragment").hidden = !player || appearances.length < 150;
     if (player) {
       for (const [other, indices] of appearances) {
-        if (term && !(other+" "+label(other, replay.roster[other])).toLowerCase().includes(term)) continue;
+        if (term && !(other + " " + label(other, replay.roster[other])).toLowerCase().includes(term)) continue;
         if (select.length >= 150) break;
         if (
           !indices.length ||
@@ -128,9 +128,11 @@ export function playerTools({ state, choose, jump, change, pause, request, tab, 
     $("readings").hidden = !p?.ocr && !links.length;
     if (p?.ocr) {
       const o = p.ocr;
-      $("readings").append(
-        button("Estimated #" + o.value + " · " + o.votes + " reads ↗", () => jump(o.frame)),
+      const votes = links.reduce(
+        (n, l) => n + (l.original.ocr?.value === o.value ? l.original.ocr.votes : 0),
+        o.votes,
       );
+      $("readings").append(button("Estimated #" + o.value + " · " + votes + " reads ↗", () => jump(o.frame)));
       if (o.ambiguous)
         $("readings").append(node("small", "Another similar shirt has this number. Check the identity."));
     }

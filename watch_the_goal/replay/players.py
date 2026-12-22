@@ -149,7 +149,10 @@ def movement(data, pid):
             continue
         by_frame[event["frame"]].append(event)
     roster = data["roster"][pid]
-    links = {link["first"]: link for link in roster.get("automatic", [])}
+    links = {
+        link["original"].get("ocr", {}).get("frame", link["first"]): link
+        for link in roster.get("automatic", [])
+    }
     marks = set(data.get("bookmarks", {}).get(pid, []))
     series = []
     counts = Counter()
