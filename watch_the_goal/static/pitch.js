@@ -81,10 +81,12 @@ function marker(c, d, id, p, selected, r, focus = {}) {
   c.shadowOffsetY = 0;
   if (id !== "ball") {
     c.fillStyle = "#0c1a2e";
-    c.font = "bold " + r * (id.length > 3 ? 0.72 : 1.05) + "px Arial";
+    const person = d.roster[id];
+    const caption = person.number || (person.ocr ? person.ocr.value + "?" : d.source.model ? id : id.slice(1));
+    c.font = "bold " + r * (caption.length > 2 ? 0.81 : 1.05) + "px Arial";
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.fillText(d.roster[id].number || id.slice(1), x, y + 0.05 * r, 1.85 * r);
+    c.fillText(caption, x, y + 0.05 * r, 1.85 * r);
   }
   c.restore();
 }
@@ -287,7 +289,7 @@ export function hit(event, video) {
     v = (event.clientY - box.top - (box.height - h) / 2) / h;
   return video ? [u, v] : [(u * 114 - left) / 105, (v * 77 - top) / 68];
 }
-export function ribbon(d) {
+export function ribbon(d, selected) {
   const el = document.querySelector("#ribbon"),
     c = el.getContext("2d"),
     step = el.width / d.frames.length;
@@ -295,9 +297,13 @@ export function ribbon(d) {
   d.frames.forEach((f, i) => {
     c.fillStyle = ink[d.roster[f.owner]?.team] || "#43536b";
     c.fillRect(i * step, 19, step + 1, 31);
+    if (selected && f.points[selected]) {
+      c.fillStyle = gold;
+      c.fillRect(i * step, 0, step + 0.5, 13);
+    }
   });
   for (const e of d.events) {
-    if (e.status === "rejected") continue;
+    if (e.status === "rejected" || (selected && selected !== e.actor && selected !== e.other)) continue;
     c.save();
     c.translate(e.frame * step, 8);
     c.rotate(Math.PI / 4);

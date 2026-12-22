@@ -191,14 +191,23 @@ class Tracker:
                     k = q["box"][3] - q["box"][1]
                     if max(h, k) > 1.65 * min(h, k) or look > 28:
                         continue
-                    if (
-                        pid in self.last_read
-                        and q.get("reading")
-                        and self.last_read[pid] != q["reading"][0]
-                    ):
-                        continue
-                if d < 0.025 + 0.11 * dt and colour < 100:
-                    links.append((d + colour * 0.00035 + look * 0.002, pid, j))
+                    if pid in self.last_read and q.get("reading"):
+                        prev, digit = self.last_read[pid], q["reading"][0]
+                        # A partly obscured two-digit shirt can lose one digit.
+                        # Permit that only with strong spatial and clothing agreement.
+                        # Occluded feet can jitter and make the velocity prediction
+                        # worse than the previous camera-compensated location.
+                        offset = math.hypot(p["u"] - u, p["v"] - v)
+                        partial = (
+                            (digit in prev or prev in digit)
+                            and min(d, offset) < 0.025
+                            and look < 15
+                        )
+                        if prev != digit and not partial:
+                            continue
+                cost = d + colour * 0.00035 + look * 0.002
+                if d < 0.025 + 0.08 * dt and colour < 100 and cost < 0.06 + 0.07 * dt:
+                    links.append((cost, pid, j))
         matches = {}
         used = set()
         for _, pid, j in sorted(links):
@@ -220,7 +229,9 @@ class Tracker:
                     0.65 * (coord - q[k]) / (t - last)
                     for k, coord in zip(("u", "v"), positions[j])
                 ]
-            if p.get("reading"):
+            if p.get("reading") and len(p["reading"][0]) >= len(
+                self.last_read.get(pid, "")
+            ):
                 self.last_read[pid] = p["reading"][0]
             self.active[pid] = (t, p, du, dv)
             points[pid] = {**p, "state": "observed"}

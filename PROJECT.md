@@ -104,7 +104,10 @@ sample the provider feed at 5 Hz. Other Metrica ranges use 25 Hz.
 Install the optional local number reader in Import or with
 `uv run watch-the-goal models download jersey-crnn`. The app enables it
 when installed. Search Players for `#14` or another number. A question mark
-flags an estimate. Jump to the reading, inspect automatic links and use
+flags an estimate on the pitch, footage and roster. The displayed vote
+count includes matching readings across linked fragments. Gold on the
+timeline shows the selected player's observed spans and diamonds filter
+to their events. Jump to the reading, inspect automatic links and use
 **Separate** in Review to reverse a mistaken match. Reviewed profile numbers
 take precedence. Estimates never link profiles between recordings.
 **Library** lists progress, failures, Cancel and Resume. **Review** maps four
@@ -420,7 +423,8 @@ rather than stop short. Target reel length the UI aims at by hand is 30–60 s.
 
 Replay uses separate rules from highlight detection. Short image tracks
 use position, camera motion, velocity, height and clothing colour with a lost
-buffer and cut resets. Similar kits and repeated matching jersey digits can
+buffer and cut resets. A partial digit match needs close spatial and
+clothing agreement and cannot replace a longer reading. Similar kits and repeated matching jersey digits can
 reconnect disjoint fragments across shots. Appearance and position alone
 can reconnect short gaps within one shot. Number readings use a local OpenCV
 CRNN on contrasting torso components. Checkpoint files contain private crops.
@@ -430,7 +434,9 @@ passes, turnovers, interceptions, pressure, progressive carries, counters,
 defensive transitions, chances, shots and possible goals. Reviewers confirm
 goals. Distance excludes gaps and speeds over 12 m/s. On an M4 CPU, a
 seven-second local test processed 35 samples in 4.50 s with RF-DETR Nano
-and 3.13 s with YOLOX-S. This measures throughput. See
+and 3.13 s with YOLOX-S. A separate 57 min 30 s upload produced 6,900
+samples at 2 Hz, with 618 number-and-kit links and 1,339 short appearance
+links. These are unvalidated associations. See
 [replay benchmarks](docs/BENCHMARKS.md#match-replay).
 
 Full write-up: `docs/DETECTION.md`. Numbers: `docs/BENCHMARKS.md`.
@@ -946,6 +952,9 @@ optional YOLOX / RF-DETR and Ollama review.
 
 **Unreleased** (after 0.1.0):
 
+- Follow mode shows observed spans on the timeline and distinguishes
+  predicted jersey numbers from track IDs. Tighter motion gates and partial
+  digit handling reduce switches near the sideline.
 - Replay supports full recordings, resumable detection and OCR batches,
   automatic re-identification, jersey evidence and reversible links.
 - Players adds a searchable roster, video and pitch selection, reusable

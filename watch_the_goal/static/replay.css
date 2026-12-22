@@ -1035,3 +1035,19 @@ a.button {
     gap: 20px;
   }
 }
+
+#trackedKey {
+  color: var(--gold);
+}
+#work .title button {
+  white-space: nowrap;
+}
+#work .title > div:first-child {
+  min-width: 0;
+}
+#title {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

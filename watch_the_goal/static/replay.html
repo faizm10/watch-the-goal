@@ -82,7 +82,9 @@
             <h1 id="title"></h1>
           </div>
           <div class="spacer"></div>
-          <button id="openReview" title="Correct tracks, calibrate the camera and confirm events">Review &amp; correct</button><button id="export">Export ↓</button>
+          <button id="openReview" title="Correct tracks, calibrate the camera and confirm events">
+            Review &amp; correct</button
+          ><button id="export">Export ↓</button>
         </div>
         <div class="layout">
           <div class="field">
@@ -118,9 +120,12 @@
             <div id="hint"></div>
             <div class="transport">
               <div class="row">
-                <button id="play" class="primary" aria-label="Play or pause" title="Play / pause (Space)">▶</button>
+                <button id="play" class="primary" aria-label="Play or pause" title="Play / pause (Space)">
+                  ▶
+                </button>
                 <button id="back" aria-label="Previous sample" title="Step back (←)">❮</button
-                ><button id="next" aria-label="Next sample" title="Step forward (→)">❯</button> <span class="mono" id="clock"></span>
+                ><button id="next" aria-label="Next sample" title="Step forward (→)">❯</button>
+                <span class="mono" id="clock"></span>
                 <div class="spacer"></div>
                 <select id="rate" aria-label="Playback speed" title="Playback speed">
                   <option>0.25×</option>
@@ -137,7 +142,7 @@
               </div>
               <div class="row key">
                 <span>Possession</span><i class="home"></i><i class="away"></i><i></i> Unknown
-                <span class="spacer"></span>◆ Events
+                <span class="spacer"></span><span id="trackedKey" hidden>━ Tracked</span>◆ Events
               </div>
             </div>
           </div>
@@ -326,7 +331,10 @@
                   </div>
                 </div>
                 <h3>Track correction</h3>
-                <small id="correctHint">Select a player on the pitch or from the list above to correct their team, role or position.</small>
+                <small id="correctHint"
+                  >Select a player on the pitch or from the list above to correct their team, role or
+                  position.</small
+                >
                 <div class="row">
                   <select id="team" aria-label="Team">
                     <option value="home">Home</option>
@@ -436,7 +444,9 @@
           >
         </div>
         <div class="row">
-          <label>Start at (seconds)<input type="number" id="start" value="0" min="0" max="86400" required /></label>
+          <label
+            >Start at (seconds)<input type="number" id="start" value="0" min="0" max="86400" required
+          /></label>
           <label
             >Length (seconds)<input type="number" id="seconds" placeholder="Full match" min="1" max="86400"
           /></label>

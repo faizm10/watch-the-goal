@@ -59,7 +59,7 @@ The app keeps 1×1: its player evidence looks for crowding near a goal and
 near the lens, where people are large.
 
 ```sh
-uv run python scripts/label_people.py propose worker-fc-vs-naanstop.mp4:2808 worker-fc-vs-naanstop.mp4:1250 soccer-clip.mp4:900 soccer-clip.mp4:1219 --out bench/people
+uv run python scripts/label_people.py propose demo/real/worker-fc-vs-naanstop.mp4:2808 demo/real/worker-fc-vs-naanstop.mp4:1250 demo/real/soccer-clip.mp4:900 demo/real/soccer-clip.mp4:1219 --out bench/people
 uv run python scripts/label_people.py finalize bench/people/draft.json bench/people/decisions.json --out bench/people/people.labels.json
 uv run python scripts/bench_detectors.py bench/people/people.labels.json --tiles 1x1,2x2,3x2 --out bench/detectors
 ```
@@ -221,9 +221,9 @@ times the detector time. **Not integrated.**
 
 ```sh
 uv run --no-project --with supervision==0.26.1 --with numpy python scripts/eval_tracking.py \
-  'soccer-clip.mp4:1216:{"x":0,"y":0.42,"w":0.25,"h":0.24}' 'soccer-clip.mp4:1385:{"x":0,"y":0.42,"w":0.25,"h":0.24}' \
-  'soccer-clip.mp4:1442:{"x":0,"y":0.42,"w":0.25,"h":0.24}' 'soccer-clip.mp4:408:{"x":0,"y":0.42,"w":0.25,"h":0.24}' \
-  worker-fc-vs-naanstop.mp4:2808 worker-fc-vs-naanstop.mp4:2571 worker-fc-vs-naanstop.mp4:996 --out bench/tracking
+  'demo/real/soccer-clip.mp4:1216:{"x":0,"y":0.42,"w":0.25,"h":0.24}' 'demo/real/soccer-clip.mp4:1385:{"x":0,"y":0.42,"w":0.25,"h":0.24}' \
+  'demo/real/soccer-clip.mp4:1442:{"x":0,"y":0.42,"w":0.25,"h":0.24}' 'demo/real/soccer-clip.mp4:408:{"x":0,"y":0.42,"w":0.25,"h":0.24}' \
+  demo/real/worker-fc-vs-naanstop.mp4:2808 demo/real/worker-fc-vs-naanstop.mp4:2571 demo/real/worker-fc-vs-naanstop.mp4:996 --out bench/tracking
 ```
 
 ## 4. End to end through the UI
@@ -249,9 +249,9 @@ the synthetic match with the reviewer pointed at a closed port passed 11 of
 suggestions unchanged", export fine.
 
 ```sh
-uv run --group e2e python scripts/e2e_ui.py worker-fc-vs-naanstop.mp4 demo/real/phone_corner_portrait.mov \
+uv run --group e2e python scripts/e2e_ui.py demo/real/worker-fc-vs-naanstop.mp4 demo/real/phone_corner_portrait.mov \
   demo/real/phone_dome_attack.mp4 demo/real/phone_dome_noaudio.mp4 --goal 2810.5 --channel chrome --out bench/e2e/baseline
-uv run --group e2e python scripts/e2e_ui.py worker-fc-vs-naanstop.mp4 demo/real/phone_corner_portrait.mov \
+uv run --group e2e python scripts/e2e_ui.py demo/real/worker-fc-vs-naanstop.mp4 demo/real/phone_corner_portrait.mov \
   demo/real/phone_dome_attack.mp4 --goal 2810.5 --detector rfdetr-nano --review ok --review-max 3 --channel chrome --out bench/e2e/review
 uv run --group e2e python scripts/e2e_ui.py demo/footage/sunday_match_wide.mp4 demo/footage/phone_goal_portrait.mov \
   --goal 70 --review fail --channel chrome --out bench/e2e/synthetic-review-fail
@@ -287,3 +287,11 @@ Defaults stay **`detector: none`** and **AI review off**.
 | YOLOX-S | 3.13 | 11.17 | 57.3 | 310 | 355 | 2 |
 
 These are counts on unlabelled footage. False positives, misses and switches are possible. No accuracy conclusion. A separate headless Chromium run at 1440 × 900 opened the first 90 seconds of **Metrica Sports** Game 1 in 2.82 s including download and polling. 2,250 samples and 51,032 sparse point rows were exported. During playback the browser delivered about 60 animation callbacks/s with a 16.8 ms p95 interval over 64 intervals. The pitch advances at 25 Hz. This measures callback cadence, not GPU time. Network and thermal conditions vary. A seven-second RF-DETR upload reached the viewer in 5.70 s. A 5 s excerpt decoded at 1920 × 1080 with matching H.264 and AAC stream durations. Camera projection and event accuracy remain unvalidated on real labels.
+
+### Full recording with jersey recognition
+
+A 3,449.97 s private 1080p outdoor recording produced 6,900 video samples at 2 Hz. YOLOX-S on the M4 CPU took a median 73.7 ms per sample for detection including shirt sampling. The detection pass took about 637 s with OCR running concurrently over completed batches. Re-association and review used those checkpoints. The in-app worker normally processes recognition within each batch, so the timing is specific to this test.
+
+The tracker produced 15,974 fragments. It proposed and applied 618 disjoint links from jersey votes and clothing appearance, plus 1,339 short links from appearance and proximity. 728 fragments reached number consensus, including 39 flagged as ambiguous. The camera also captured the sidelines and a second game. Fragment counts include missed associations, bystanders and false positives. They cannot be interpreted as a roster size.
+
+A visual spot check covered five OCR evidence samples from each of the twelve most frequently observed tracks. A separate review of frames without accepted digits caught a sideline switch after a partial reading. A regression test covers this case. These checks deliberately favour readable shirts and long tracks. They do not measure IDF1, OCR accuracy or match-wide recall. The full-job Chromium check reopened the result, located number evidence, sought to a late return, separated and restored it, and exported a playable final excerpt. No pitch calibration or full-match performance totals were inferred.

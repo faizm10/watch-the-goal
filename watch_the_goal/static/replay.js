@@ -190,6 +190,9 @@ function choose(id) {
 function select(id) {
   if (!data.roster[id]) id = "";
   selected = id;
+  const spotlight = id && id !== "ball" ? id : null;
+  ribbon(data, spotlight);
+  $("trackedKey").hidden = !spotlight;
   if (id && !Array.from($("track").options).some((o) => o.value === id)) $("track").add(option(id, id));
   $("track").value = id;
   if ((!id || id === "ball") && layer.value === "player") layer.value = "play";
@@ -316,7 +319,10 @@ function report() {
   }
   const share = (value, team, style) => {
     const cell = make("div", "", "share" + (team === "away" ? " right" : ""));
-    cell.append(make("small", team === "home" ? "Home" : "Away"), make("strong", a + b ? ((100 * value) / n).toFixed(1) + "%" : "—", style));
+    cell.append(
+      make("small", team === "home" ? "Home" : "Away"),
+      make("strong", a + b ? ((100 * value) / n).toFixed(1) + "%" : "—", style),
+    );
     return cell;
   };
   row.append(share(a, "home", "blue"), make("div", "", "spacer"), share(b, "away", "red"));
@@ -357,7 +363,9 @@ function events() {
     list.append(entry);
   }
   if (!list.childElementCount)
-    list.append(make("p", "No events match this filter. Pick another type, or use Review & correct to add one."));
+    list.append(
+      make("p", "No events match this filter. Pick another type, or use Review & correct to add one."),
+    );
 }
 $("filter").replaceChildren(option("All events", ""), ...kinds.map((k) => option(k, k)));
 $("kind").replaceChildren(...kinds.map((k) => option(k === "pass" ? "completed pass" : k, k)));
@@ -380,7 +388,10 @@ function install(d, fresh) {
       video.removeAttribute("src");
       video.load();
     }
-    $("title").textContent = d.source.name;
+    $("title").title = d.source.name;
+    const filename = d.source.name.replace(/\.[^.]+$/, "");
+    $("title").textContent =
+      film && filename.length > 48 ? "…" + filename.slice(-44).replaceAll("_", " ") : d.source.name;
     $("direction").value = "unknown";
     $("provenance").textContent =
       (film ? d.source.model + " · " + d.fps + " Hz · estimated tracks" : "Open tracking · " + d.fps + " Hz") +
@@ -390,7 +401,7 @@ function install(d, fresh) {
     $("camera").hidden = $("mapping").hidden = $("sound").hidden = $("clip").hidden = !film;
     pitch.parentElement.classList.toggle("video", film);
     $("credit").textContent = film
-      ? "Local video · Kit groups and short track IDs are estimates. People may include spectators. Check calibration for drift."
+      ? "Local video · Kit groups and identities are estimates. A ? marks a predicted number. People may include spectators. Check calibration for drift."
       : "Tracking by Metrica Sports · Sample Game 1 · Provider visibility unspecified. No accompanying video. ";
     if (!film) {
       const a = make("a", "View source ↗");
@@ -413,7 +424,12 @@ function install(d, fresh) {
     ...Object.entries(d.roster)
       .slice(0, 300)
       .map(([id, r]) =>
-        option([id, r.name, r.number && "#" + r.number, r.team, r.role].filter(Boolean).join(" · "), id),
+        option(
+          [id, r.name, r.number ? "#" + r.number : r.ocr && "#" + r.ocr.value + "?", r.team, r.role]
+            .filter(Boolean)
+            .join(" · "),
+          id,
+        ),
       ),
   );
   const metrics = d.source.identity;
@@ -435,7 +451,6 @@ function install(d, fresh) {
   }
   report();
   events();
-  ribbon(d);
   select(selected);
 }
 async function openReplay(key) {

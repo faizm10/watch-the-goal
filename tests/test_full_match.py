@@ -177,3 +177,16 @@ def test_metrica_full_import_and_explicit_window(tmp_path):
     d = tracking.metrica(files, 0, 0)
     assert d["fps"] == 5 and len(d["frames"]) == 610
     assert d["frames"][-1]["t"] == 121.8
+
+
+def test_partial_digit_does_not_push_track_to_a_bystander():
+    tracker = extract.Tracker()
+    tracker.step([detection("29", 120, 0.17)], 0, True)
+    tracker.step([{**detection("29", 120, 0.17), "v": 0.482}], 0.5, False)
+    tracks = tracker.step(
+        [detection(None, 125, 0.10), detection("9", 120, 0.17)], 1, False
+    )
+    assert tracks["P1"]["u"] == 0.17
+    assert tracker.last_read["P1"] == "29"
+    assert "P1" not in tracker.step([detection("19", 120, 0.17)], 1.5, False)
+    assert "P1" not in tracker.step([detection(None, 120, 0.10)], 1.6, False)
