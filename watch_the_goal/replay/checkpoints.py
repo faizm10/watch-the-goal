@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 
 from ..media import probe
+from .ball import Ground
 from .camera import motion
 from .tracking import read, write
 
@@ -53,6 +54,7 @@ def batches(video, folder, detector, progress, fps):
     batch_size = fps * 10 if media.duration > 150 else fps
     previous = None
     last = []
+    ground = Ground(fps)
     while (file := directory / f"{index:08}.json").exists():
         saved = read(file)
         yield saved["rows"]
@@ -113,6 +115,7 @@ def batches(video, folder, detector, progress, fps):
                 link = None if cut else motion(previous, small, last)
                 t0 = time.perf_counter()
                 players, balls = observe(image, detector)
+                ground.compare(index, image, players, balls, cut)
                 ms = round(1000 * (time.perf_counter() - t0), 2)
                 for p in players:
                     describe(image, p)

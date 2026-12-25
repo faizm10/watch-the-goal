@@ -62,8 +62,9 @@ def tile_grid(width: int, height: int, cols: int, rows: int, overlap: float = 0.
 class _Base:
     name = "base"
 
-    def __init__(self, threshold: float, tiles: tuple[int, int] = (1, 1)):
+    def __init__(self, threshold: float, tiles: tuple[int, int] = (1, 1), ball_threshold: float = BALL_THRESHOLD):
         self.threshold = threshold
+        self.ball_threshold = ball_threshold
         self.tiles = tiles
 
     def _infer(self, image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -101,8 +102,9 @@ class YoloxPersons(_Base):
     size = 640
     strides = (8, 16, 32)
 
-    def __init__(self, path: str, threshold: float = 0.3, tiles: tuple[int, int] = (1, 1)):
-        super().__init__(threshold, tiles)
+    def __init__(self, path: str, threshold: float = 0.3, tiles: tuple[int, int] = (1, 1),
+                 ball_threshold: float = BALL_THRESHOLD):
+        super().__init__(threshold, tiles, ball_threshold)
         self.net = cv2.dnn.readNet(str(path))
         grids, strides = [], []
         for s in self.strides:
@@ -127,7 +129,7 @@ class YoloxPersons(_Base):
     def decode(self, out: np.ndarray, ratio: float) -> tuple[np.ndarray, np.ndarray]:
         # Objectness x class score. COCO class 0 is a person, 32 a sports ball.
         people = self._boxes(out, out[:, 4] * out[:, 5], self.threshold, ratio, 0.5)
-        balls = (self._boxes(out, out[:, 4] * out[:, 5 + 32], BALL_THRESHOLD, ratio, 0.3)
+        balls = (self._boxes(out, out[:, 4] * out[:, 5 + 32], self.ball_threshold, ratio, 0.3)
                  if out.shape[1] > 5 + 32 else EMPTY)
         return people, balls
 
@@ -153,8 +155,9 @@ class RfDetrNanoPersons(_Base):
     person = 1
     ball = 37
 
-    def __init__(self, path: str, threshold: float = 0.3, tiles: tuple[int, int] = (1, 1)):
-        super().__init__(threshold, tiles)
+    def __init__(self, path: str, threshold: float = 0.3, tiles: tuple[int, int] = (1, 1),
+                 ball_threshold: float = BALL_THRESHOLD):
+        super().__init__(threshold, tiles, ball_threshold)
         self.net = cv2.dnn.readNet(str(path))
 
     def _infer(self, image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -168,7 +171,7 @@ class RfDetrNanoPersons(_Base):
 
     def decode(self, boxes: np.ndarray, logits: np.ndarray, w: int, h: int) -> tuple[np.ndarray, np.ndarray]:
         people = self._boxes(boxes, logits[:, self.person], self.threshold, w, h, 0.7)
-        balls = (self._boxes(boxes, logits[:, self.ball], BALL_THRESHOLD, w, h, 0.3)
+        balls = (self._boxes(boxes, logits[:, self.ball], self.ball_threshold, w, h, 0.3)
                  if logits.shape[1] > self.ball else EMPTY)
         return people, balls
 
@@ -184,10 +187,11 @@ class RfDetrNanoPersons(_Base):
         return nms(out.astype(np.float32), iou)
 
 
-def load(name: str, threshold: float | None = None, tiles: tuple[int, int] = (1, 1)) -> PersonDetector:
+def load(name: str, threshold: float | None = None, tiles: tuple[int, int] = (1, 1),
+         ball_threshold: float = BALL_THRESHOLD) -> PersonDetector:
     """Build a detector. Raises :class:`models.ModelUnavailable` if its checkpoint is missing."""
     path = models.require(name)
-    kwargs = {"tiles": tiles}
+    kwargs = {"tiles": tiles, "ball_threshold": ball_threshold}
     if threshold is not None:
         kwargs["threshold"] = threshold
     if name == "yolox":

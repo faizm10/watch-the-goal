@@ -92,3 +92,12 @@ def test_older_suggestions_grow_a_tag_from_their_reasons(media, tmp_path):
     project.save()
     reopened = Project(tmp_path / "ws")
     assert reopened.clip(clip["id"])["tags"] == ["shot", "buildup"]
+
+
+def test_a_strong_moment_keeps_its_longer_clip_when_merged():
+    strong = Moment(28, 10, 33, ["a"], ["audio", "attack"], 6.0)
+    merged = merge_overlapping([strong, m(30, 34, ["b"])])
+    assert [(x.start, x.end) for x in merged] == [(10, 33)]
+    # A weak neighbour can't use the longer limit to grow past the strong part.
+    merged = merge_overlapping([strong, m(30, 44, ["b"])])
+    assert [(x.start, x.end) for x in merged] == [(10, 33), (33, 44)]

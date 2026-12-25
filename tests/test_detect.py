@@ -29,10 +29,31 @@ def test_goal_with_cheer_keeps_buildup_and_explains_itself():
     assert len(moments) == 1
     mo = moments[0]
     assert mo.anchor == pytest.approx(100, abs=1)
-    assert mo.start == pytest.approx(mo.anchor - detect.PRE_ROLL, abs=0.01)  # buildup kept
+    # Loud noise and goal-box motion agree, so the whole attack is kept.
+    assert mo.start == pytest.approx(mo.anchor - detect.PRE_ROLL - detect.STRONG_BUILDUP, abs=0.01)
+    assert detect.MAX_CLIP < mo.end - mo.start <= detect.STRONG_MAX_CLIP
     assert mo.end >= 104  # celebration kept
     assert any("right goal" in r for r in mo.reasons)
     assert any("crowd noise" in r for r in mo.reasons)
+
+
+def test_only_strong_moments_get_the_longer_buildup():
+    sig = make_signals()
+    burst(sig.audio_db, sig.audio_hop, 100, 103, -24)
+    (mo,) = detect.find_moments(sig)
+    assert mo.strength < detect.STRONG
+    assert mo.start == pytest.approx(mo.anchor - detect.PRE_ROLL, abs=0.01)
+    assert mo.end - mo.start <= detect.MAX_CLIP
+
+
+def test_only_the_few_strongest_clips_run_long():
+    sig = make_signals(600)
+    for t in range(40, 580, 60):
+        burst(sig.goal_motion[1], sig.motion_hop, t, t + 2, 0.2)
+        burst(sig.audio_db, sig.audio_hop, t + 0.4, t + 4, -12)
+    moments = detect.candidate_moments(sig, GOALS)
+    assert sum(m.strength >= detect.STRONG for m in moments) > detect.STRONG_MIN
+    assert sum(m.end - m.start > detect.MAX_CLIP for m in moments) == detect.STRONG_MIN
 
 
 def test_shout_far_from_goals_is_ignored_once_goals_are_marked():

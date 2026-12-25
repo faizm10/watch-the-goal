@@ -49,6 +49,13 @@ def test_finish_found_by_players_stays_inside_the_clip():
     assert out.start <= 100 and out.end - out.start <= detect.MAX_CLIP  # still a short clip
 
 
+def test_player_evidence_does_not_shorten_a_strong_clip():
+    m = Moment(100.0, 82.0, 104.0, ["crowd noise +20 dB"], ["audio", "attack"], 6.0)
+    ev = PlayerEvidence(near_goal_label="left goal", near_goal_peak=6, near_goal_typical=1, near_goal_t=103.5)
+    (out,) = detect.apply_player_evidence([m], [ev], duration=600)
+    assert out.end - out.start == 22 and out.end == 105.5
+
+
 def test_someone_at_the_lens_cancels_goal_box_motion():
     goal_only = moment(50, ["goal", "lull"], ["motion near the marked left goal",
                                               "play stopped after a burst of action"], 4)

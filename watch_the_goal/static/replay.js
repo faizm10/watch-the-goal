@@ -41,7 +41,10 @@ let data,
   pairs = null,
   placing = false,
   follow = "",
-  generation = 0;
+  generation = 0,
+  noVideo = false;
+// Without its video, a replay still plays its tracks against the clock.
+const film = () => !!data.source.model && !noVideo;
 const frame = () => data.frames[index];
 const length = () => data.source.duration || data.frames.length / data.fps;
 const format = (t) => Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0");
@@ -90,16 +93,16 @@ function jump(i) {
   }
   pause();
   index = Math.min(data.frames.length - 1, Math.max(0, i));
-  if (data.source.model) video.currentTime = frame().t;
+  if (film()) video.currentTime = frame().t;
   render();
 }
 function tick() {
   if (!playing) return;
-  const t = data.source.model
+  const t = film()
     ? video.currentTime
     : ((performance.now() - anchor) * parseFloat($("rate").value)) / 1000;
   if (panel.advance(Math.floor(t * data.fps))) return;
-  if (t >= length() || (data.source.model && video.ended)) {
+  if (t >= length() || (film() && video.ended)) {
     jump(data.frames.length - 1);
     return;
   }
@@ -118,7 +121,7 @@ async function toggle() {
   pairs = null;
   placing = false;
   if (index === data.frames.length - 1) jump(0);
-  if (data.source.model) await video.play();
+  if (film()) await video.play();
   anchor = performance.now() - (frame().t * 1000) / parseFloat($("rate").value);
   playing = true;
   $("play").textContent = "Ⅱ";
@@ -140,6 +143,34 @@ video.onloadedmetadata = () => {
   video.classList.toggle("portrait", video.videoHeight > video.videoWidth);
   video.playbackRate = parseFloat($("rate").value);
   if (data) render();
+};
+function showMissing(on) {
+  noVideo = on;
+  $("missing").hidden = !on;
+  $("camera").classList.toggle("missing", on);
+  if (on) $("sound").hidden = $("clip").hidden = true;
+}
+video.onerror = async () => {
+  if (!data?.source.model || !video.getAttribute("src")) return;
+  const id = data.id;
+  let gone = false;
+  try {
+    gone = (await fetch(video.src, { headers: { Range: "bytes=0-0" } })).status === 404;
+  } catch {
+    // The app itself isn't answering, so the file may be fine.
+  }
+  if (id !== data.id) return;
+  pause();
+  $("missing").replaceChildren(
+    make("strong", gone ? "This replay's video file is missing" : "This replay's video couldn't be played"),
+    make(
+      "span",
+      gone
+        ? "The tracks, events and player stats are still here and still play. To see the video, analyse the recording again. It opens as a new replay without your corrections."
+        : "Check that Watch the Goal is still running, then reload the page. The tracks, events and player stats still work.",
+    ),
+  );
+  showMissing(true);
 };
 window.onkeydown = (e) => {
   if (
@@ -377,6 +408,7 @@ function install(d, fresh) {
   pairs = null;
   placing = false;
   const film = !!d.source.model;
+  if (fresh) showMissing(false);
   if (fresh) {
     index = 0;
     selected = "";
