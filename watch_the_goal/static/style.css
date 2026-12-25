@@ -193,7 +193,7 @@ body.dragging .drop-hint { border-color: var(--accent); background: rgba(63, 209
 .track-bar { position: relative; height: 46px; background: #11161e; border-radius: 2px; border: 1px solid var(--line); cursor: pointer; overflow: hidden; }
 .track.active .track-bar, .track.active .track-label { border-color: #657991; }
 .track-bar canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.block { position: absolute; top: 4px; bottom: 4px; min-width: 4px; border-radius: 4px; border: 2px solid; cursor: pointer; }
+.block { position: absolute; top: 4px; bottom: 4px; min-width: 6px; border-radius: 4px; border: 2px solid; cursor: pointer; }
 .block.candidate { border-color: var(--candidate); background: rgba(242, 182, 54, .22); }
 .block.kept { border-color: var(--kept); background: rgba(63, 209, 122, .35); }
 .block.skipped { border-color: var(--skipped); background: rgba(90, 100, 95, .25); }

@@ -24,6 +24,11 @@ MAX_CLIP = 15.0  # ...and at most this long, so a reel is a run of short moments
 PRE_ROLL = 10.0  # default buildup kept before the moment
 POST_ROLL = 4.0  # default time kept after the moment (more for a long reaction, within MAX_CLIP)
 MAX_PRE_ROLL = MAX_CLIP - POST_ROLL  # a move that is still in full flow at the cut may pull the start back this far
+STRONG = 5.0  # strength at which several kinds of evidence, at least one of them loud, agree
+STRONG_SHARE = 0.1  # only this share of the suggestions, at least STRONG_MIN, can run longer
+STRONG_MIN = 3
+STRONG_BUILDUP = 8.0  # extra buildup for a strong moment: a goal is often the end of a longer attack
+STRONG_MAX_CLIP = 25.0  # the length limit for a strong moment
 SURGE = 1.3  # whole-frame motion above this multiple of typical counts as play in full flow
 MERGE_GAP = 1.0  # suggestions closer than this are the same moment
 CLUSTER_WINDOW = 6.0  # signals this close together describe one moment
@@ -346,17 +351,19 @@ def suggestion_tags(kinds: list[str] | None, review_label: str | None = None) ->
 def merge_overlapping(moments: list[Moment], gap: float = MERGE_GAP) -> list[Moment]:
     """Combine moments whose windows overlap (or nearly touch) into one.
 
-    A combined clip stays within MAX_CLIP: when the later moment runs on too
+    A combined clip stays within MAX_CLIP, or the length of its longest part
+    if a strong moment already runs past that: when the later moment runs on too
     far, it becomes its own clip starting where the earlier one ends."""
     merged: list[Moment] = []
     for m in sorted(moments, key=lambda m: (m.start, m.end)):
         if merged and m.start <= merged[-1].end + gap:
             cur = merged[-1]
-            if m.end - cur.start > MAX_CLIP and m.end - cur.end >= MIN_CLIP:
+            limit = max(MAX_CLIP, cur.end - cur.start, m.end - m.start)
+            if m.end - cur.start > limit and m.end - cur.end >= MIN_CLIP:
                 merged.append(Moment(max(m.anchor, cur.end), max(m.start, cur.end), m.end,
                                      list(m.reasons), list(m.kinds), m.strength, m.rank))
                 continue
-            cur.end = min(max(cur.end, m.end), cur.start + MAX_CLIP)
+            cur.end = min(max(cur.end, m.end), cur.start + limit)
             cur.anchor = min(cur.anchor, m.anchor)
             cur.strength = max(cur.strength, m.strength)
             for r in m.reasons:
@@ -487,11 +494,13 @@ def candidate_moments(
     post_roll: float = POST_ROLL,
     tuning: Tuning | None = None,
     spans: list[tuple[float, float]] | None = None,
+    strong_buildup: float = STRONG_BUILDUP,
 ) -> list[Moment]:
     """Every explained moment, strongest evidence first, before capping or merging.
 
     ``spans`` (see play_spans) keeps only moments during play, and keeps each
-    clip inside the half it happened in."""
+    clip inside the half it happened in. The few strongest moments get
+    ``strong_buildup`` more seconds before them."""
     goal_areas = goal_areas or []
     n = int(math.ceil(sig.duration / STEP))
     if n < 4:
@@ -525,6 +534,7 @@ def candidate_moments(
     clusters.sort(key=lambda c: min(e.t for e in c))
 
     moments: list[Moment] = []
+    full: dict[int, tuple[float, tuple[float, float]]] = {}  # where each clip could end, and its half
     for cluster in clusters:
         goal_hits = [e for e in cluster if e.kind == "goal"]
         strongest = max(cluster, key=lambda e: e.strength)
@@ -561,7 +571,17 @@ def candidate_moments(
         start, end = fit_window(lead_in(smooth, anchor, pre_roll), tail, anchor, sig.duration)
         start, end = max(start, half[0]), min(end, half[1])
         moments.append(Moment(anchor, start, end, reasons, kinds, strength))
-    return sorted(moments, key=lambda m: -m.strength)
+        full[id(moments[-1])] = tail, half
+    moments.sort(key=lambda m: -m.strength)
+    few = max(STRONG_MIN, math.ceil(default_cap(sig.duration) * STRONG_SHARE))
+    for m in moments[:few]:
+        if strong_buildup <= 0 or m.strength < STRONG:
+            break
+        tail, half = full[id(m)]
+        start, end = fit_window(m.anchor - pre_roll - strong_buildup, tail, m.anchor, sig.duration,
+                                max_len=STRONG_MAX_CLIP)
+        m.start, m.end = max(start, half[0]), min(end, half[1])
+    return moments
 
 
 def default_cap(duration: float) -> int:
@@ -583,8 +603,9 @@ def find_moments(
     post_roll: float = POST_ROLL,
     max_moments: int | None = None,
     tuning: Tuning | None = None,
+    strong_buildup: float = STRONG_BUILDUP,
 ) -> list[Moment]:
-    moments = candidate_moments(sig, goal_areas, pre_roll, post_roll, tuning)
+    moments = candidate_moments(sig, goal_areas, pre_roll, post_roll, tuning, strong_buildup=strong_buildup)
     return select(moments, default_cap(sig.duration) if max_moments is None else max_moments)
 
 
@@ -616,6 +637,7 @@ def apply_player_evidence(moments: list[Moment], evidence: list, post_roll: floa
             m.strength -= 2.0
             if "audio" not in m.kinds:
                 continue
+        longest = max(MAX_CLIP, m.end - m.start)  # a strong moment keeps its longer clip
         into = getattr(ev, "ball", None)
         if into is not None and into.into_goal_t is not None and not ev.lens_blocked:
             m.reasons.append(f"ball went into the {into.into_goal_label}")
@@ -627,7 +649,8 @@ def apply_player_evidence(moments: list[Moment], evidence: list, post_roll: floa
             if not m.start <= m.anchor <= m.end - post_roll / 2:
                 limit = duration or float("inf")
                 m.start, m.end = fit_window(min(m.start, m.anchor - BALL_IN_LEAD),
-                                            min(limit, max(m.end, m.anchor + post_roll / 2)), m.anchor, limit)
+                                            min(limit, max(m.end, m.anchor + post_roll / 2)), m.anchor, limit,
+                                            max_len=longest)
         if (ev.near_goal_label and ev.near_goal_peak >= PLAYERS_NEAR_GOAL_MIN
                 and ev.near_goal_peak >= ev.near_goal_typical + PLAYERS_NEAR_GOAL_EXTRA):
             m.reasons.append(f"{ev.near_goal_peak} players near the {ev.near_goal_label} "
@@ -640,7 +663,7 @@ def apply_player_evidence(moments: list[Moment], evidence: list, post_roll: floa
             if ev.near_goal_t is not None and ev.near_goal_t + post_roll / 2 > m.end:
                 limit = duration or float("inf")
                 m.start, m.end = fit_window(m.start, min(limit, ev.near_goal_t + post_roll / 2),
-                                            ev.near_goal_t, limit)
+                                            ev.near_goal_t, limit, max_len=longest)
         elif ev.bunch_peak >= BUNCH_MIN and ev.bunch_peak >= ev.bunch_typical + BUNCH_EXTRA:
             m.reasons.append(f"{ev.bunch_peak} players bunched together (usually {round(ev.bunch_typical)})")
             m.strength += 0.5 + min(1.0, (ev.bunch_peak - ev.bunch_typical) / 6)
@@ -659,7 +682,7 @@ def suggest_trim(sig: Signals, goal_areas: list[dict] | None = None,
     zooms, so a drop in whole-frame motion says little about where the goal is,
     and a wrong trim would cut the very moment the clip was filmed for.
     """
-    moments = [m for m in find_moments(sig, goal_areas, pre_roll, post_roll, max_moments=1)
+    moments = [m for m in find_moments(sig, goal_areas, pre_roll, post_roll, max_moments=1, strong_buildup=0)
                if "audio" in m.kinds or "goal" in m.kinds]
     if not moments:
         return None

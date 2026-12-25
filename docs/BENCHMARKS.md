@@ -167,7 +167,15 @@ lasts to about 46:54.
 | AI review's raw proposal (no longer offered as is) | 46:39.3 to 46:51.0 | no, 5.3 s late | yes, by 0.5 s | no |
 | Baseline after one **⟵ 5s earlier** | 46:33.5 to 47:02.8 | yes | yes | yes |
 
-The new surge-based lead-in does not extend this clip: motion dips at 46:26
+Update, 2026-12-24: the few strongest moments now keep 18 s of buildup. Before
+that change the current detector suggested 46:40.5 to 46:55.5, 6.5 s after the
+attack began. It now suggests 46:32.5 to 46:56.0, which keeps all of it. The
+goal is still #2. Suggestions on this recording went from 38 to 37, four of
+them longer than 15 s. On the dome, 3 of 35 run longer with the goal marked
+and none without. The 18 s was chosen with this goal in view, so one goal
+does not show it fits others. The older tables here predate this.
+
+The surge-based lead-in does not extend this clip: motion dips at 46:26
 and 46:38 when the camera reverses its pan, so the signals can't see that the
 attack started earlier. Fitting the rule to this one goal would be
 overfitting. The contact sheet and the three cuts are saved locally in
@@ -274,8 +282,8 @@ Defaults stay **`detector: none`** and **AI review off**.
   minute per suggestion. Opt-in, shown as a second opinion, never overriding the
   user, and now only allowed to lengthen clips.
 - **ByteTrack.** Not integrated (section 3).
-- **Buildup.** The one real goal still starts 4.5 s late with every
-  configuration. One click fixes it; the signals alone could not.
+- **Buildup.** Extra seconds for the strongest moments cover the one real
+  goal's attack. The signals alone could not find where it began.
 
 ## Match replay
 
@@ -287,6 +295,33 @@ Defaults stay **`detector: none`** and **AI review off**.
 | YOLOX-S | 3.13 | 11.17 | 57.3 | 310 | 355 | 2 |
 
 These are counts on unlabelled footage. False positives, misses and switches are possible. No accuracy conclusion. A separate headless Chromium run at 1440 × 900 opened the first 90 seconds of **Metrica Sports** Game 1 in 2.82 s including download and polling. 2,250 samples and 51,032 sparse point rows were exported. During playback the browser delivered about 60 animation callbacks/s with a 16.8 ms p95 interval over 64 intervals. The pitch advances at 25 Hz. This measures callback cadence, not GPU time. Network and thermal conditions vary. A seven-second RF-DETR upload reached the viewer in 5.70 s. A 5 s excerpt decoded at 1920 × 1080 with matching H.264 and AAC stream durations. Camera projection and event accuracy remain unvalidated on real labels.
+
+### Finding the ball in a wide shot
+
+2026-12-24, same M4, private 1080p Veo match. 300 frames from ten random 15 s
+stretches at 2 Hz. The match ball was labelled by eye in 115 of them, only
+where one of the detectors had proposed it at a low score. Balls that neither
+model proposed are not counted, so true recall is lower than shown.
+
+| Method | Ball found (of 115) | Wrong picks |
+|---|---:|---:|
+| Before: YOLOX-S, whole frame | 5 | 3 |
+| Now: YOLOX-S, close-ups and ground check | 75 | 8 |
+| Before: RF-DETR Nano, whole frame | 35 | 228 |
+| Now: RF-DETR Nano, close-ups and ground check | 72 | 27 |
+
+"Before" is the strongest detection per frame, without the old jump limit.
+Settings were compared on all ten stretches, so this is not a clean held-out
+score. All of it is one match and one camera.
+
+On the full match, YOLOX gave a ball in 2,075 of 6,900 samples (30%), up from
+152 (2%). People found were identical (72,855). Of 60 random picks checked by
+eye, 52 were a ball, including about 7 from a neighbouring pitch and some
+from the warm-up. Three of the 8 mistakes were a flat pitch marker. A shape
+check added after that run removes those three and none of the balls, so a
+new run will give slightly fewer than 2,075. Detection took a median 316 ms
+per sample against 74 ms before, with other tests running at the same time;
+on its own it measured about 253 ms.
 
 ### Full recording with jersey recognition
 

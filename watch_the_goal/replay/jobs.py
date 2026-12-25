@@ -123,7 +123,7 @@ class ReplayJobs:
     def enqueue(self, spec, folder=None):
         with self.lock:
             for j in self.jobs.values():
-                if j["spec"] == spec:
+                if j["spec"] == spec and not self.lost_video(j):
                     if folder:
                         (folder / "source.mp4").unlink()
                         folder.rmdir()
@@ -136,6 +136,14 @@ class ReplayJobs:
                 id=key, spec=spec, progress=0, revision=0, status="new"
             )
             return self.retry(key)
+
+    def lost_video(self, job):
+        """A finished video replay that can no longer show its video."""
+        return (
+            job["status"] == "ready"
+            and "model" in job["spec"]
+            and not (self.root / job["id"] / "preview.mp4").exists()
+        )
 
     def sample(self, start, seconds):
         window(start, seconds)
@@ -180,7 +188,7 @@ class ReplayJobs:
             title=Path(name).name[:100],
             fps=2 if seconds > 600 else extract.FPS,
             ocr=bool(ocr),
-            tracking_version=2,
+            tracking_version=3,
             full=start == 0 and seconds == remaining,
         )
 

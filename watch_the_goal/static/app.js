@@ -270,6 +270,7 @@ function renderTimeline() {
   }).join("");
   if (focusedClip) el.querySelector(`[data-clip="${focusedClip}"]`)?.focus({preventScroll: true});
   for (const s of data.sources) {
+    spreadBlocks(el.querySelector(`.track-bar[data-src="${s.id}"]`), s);
     const canvas = el.querySelector(`.track-bar[data-src="${s.id}"] canvas`);
     drawActivity(canvas, s, ...viewOf(s));
     drawEvents(canvas, s);

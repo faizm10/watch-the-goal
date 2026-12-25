@@ -76,8 +76,11 @@ park are each judged against themselves.
    at most 11 s before the moment. A cut in the middle of a counterattack is
    the most common way a highlight loses its buildup. Every suggested clip
    is **5 to 15 s** long, so a reel is a run of short moments: past 15 s the
-   reaction is cut first, then buildup beyond 10 s. Two overlapping moments
-   merge into one clip only if it stays within 15 s; otherwise the later one
+   reaction is cut first, then buildup beyond 10 s. The few
+   strongest moments are the exception, because a goal is often the end of a
+   longer attack: strength 5 or more, and among the strongest 10% of the cap
+   or the top 3. They start 18 s before and run up to **25 s**. Two overlapping moments
+   merge into one clip only if it stays within the limit; otherwise the later one
    becomes its own clip, starting where the first ends.
 6. Candidates are ordered by strength (how many kinds of evidence agree, and
    how strongly). With a player detector, the strongest 3× as many as will be
@@ -126,7 +129,7 @@ Then:
 - "N players near the left goal (usually M)" is added when the peak is at
   least 2 and at least 2 above usual. It strengthens the moment and stretches
   the clip to end at least half a post-roll after that frame (giving up
-  buildup if needed to stay within 15 s).
+  buildup if needed to stay within the clip's limit).
 - Otherwise "N players bunched together (usually M)" is added when the peak
   is at least 4 and at least 3 above usual.
 - If the lens was blocked, "motion near the marked goal" is withdrawn; a
@@ -294,7 +297,7 @@ a slow detector never looks like it's tracking.
 [BENCHMARKS.md](BENCHMARKS.md) has the numbers, the labelled footage, the
 hardware and the commands. In short: the synthetic match checks the mechanics
 (3/3 goals with buildup in every configuration). On real footage the one
-confirmed goal is found but its clip starts 4.5 s after the attack began;
+confirmed goal is found with its whole attack since strong moments run longer;
 with the goal marked, player detectors trim the indoor recording's
 suggestions from 24 to 15 and lift its one save from #19 to #2; AI review
 puts the goal and the save at #1 but mislabels the goal.

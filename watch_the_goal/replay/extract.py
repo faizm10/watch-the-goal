@@ -10,7 +10,7 @@ import numpy as np
 
 from ..vision import detectors, models
 from ..media import probe
-from . import checkpoints, identity, jersey
+from . import ball, checkpoints, identity, jersey
 from .tracking import BALL
 
 FPS = 5
@@ -18,6 +18,8 @@ FPS = 5
 
 class Detector(Protocol):
     def detect_objects(self, image: np.ndarray) -> tuple[np.ndarray, np.ndarray]: ...
+
+    def detect_balls(self, image: np.ndarray) -> np.ndarray: ...
 
 
 def prepare(folder, spec, progress):
@@ -129,15 +131,8 @@ def observe(image, detector: Detector):
                 box=[x / w, y / h, r / w, b / h],
             )
         )
-    candidates = [
-        dict(u=(x + r) / 2 / w, v=(y + b) / 2 / h, confidence=round(c, 4))
-        for x, y, r, b, c in balls.tolist()
-        if 0 < (r - x) / w < 0.06
-        and 0 < (b - y) / h < 0.1
-        and 0 <= x + r <= 2 * w
-        and 0 <= y + b <= 2 * h
-    ]
-    return players, candidates
+    boxes = np.concatenate([balls, ball.close_ups(image, detector)])
+    return players, ball.candidates(boxes, w, h)
 
 
 def observations(video, folder, detector, progress, fps=FPS, reader=None):
@@ -278,32 +273,22 @@ def extract(folder, spec, progress):
     video = prepare(folder, spec, progress)
     fps = spec.get("fps", FPS)
     reader = jersey.Reader() if spec.get("ocr") else None
-    rows = observations(video, folder, detectors.load(name), progress, fps, reader)
+    detector = detectors.load(name, ball_threshold=ball.SCORES[name][1])
+    rows = observations(video, folder, detector, progress, fps, reader)
     progress(0.84, "Following players across camera movement")
     tracker = Tracker()
     frames = []
     segment = 0
     proposals = {}
-    last = None
-    for row in rows:
+    for row, found in zip(rows, ball.choose(rows, fps, name)):
         t = row["t"]
         if row["cut"]:
             segment += 1
-            last = None
             if row["proposal"]:
                 proposals[str(segment)] = row["proposal"]
         points = tracker.step(row["players"], t, row["cut"], row["to_previous"])
-        for b in sorted(row["balls"], key=lambda p: -p["confidence"]):
-            if (
-                last
-                and t - last[0] < 0.61
-                and math.hypot(b["u"] - last[1], b["v"] - last[2])
-                > 0.03 + 0.65 * (t - last[0])
-            ):
-                continue
-            points[BALL] = dict(**b, state="observed")
-            last = t, b["u"], b["v"]
-            break
+        if found:
+            points[BALL] = dict(**found, state="observed")
         frames.append(
             dict(
                 t=t,

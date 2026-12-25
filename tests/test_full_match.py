@@ -123,6 +123,9 @@ def test_long_video_remux_and_resume(tmp_path):
             self.calls += 1
             return np.zeros((0, 5)), np.zeros((0, 5))
 
+        def detect_balls(self, image):
+            return np.zeros((0, 5))
+
     subprocess.run(
         [
             "ffmpeg",

@@ -24,7 +24,7 @@ from pathlib import Path
 
 from . import director, story
 from .detect import (
-    MAX_CLIP, POST_ROLL, PRE_ROLL, Moment, clamp_window, fit_window, kinds_from_reasons,
+    POST_ROLL, PRE_ROLL, STRONG_MAX_CLIP, Moment, clamp_window, fit_window, kinds_from_reasons,
     merge_overlapping, suggestion_tags,
 )
 from .media import MediaInfo
@@ -104,12 +104,12 @@ class Project:
             s.setdefault("play", None)  # projects from before match trimming existed
             if s.get("analysis", {}).get("status") == "running":
                 s["analysis"] = {"status": "interrupted", "message": "Analysis was interrupted. Run it again."}
-        # Suggestions from before clips were capped at MAX_CLIP, unless the user trimmed them.
+        # Suggestions from before clips were capped, unless the user trimmed them.
         durations = {s["id"]: s["info"]["duration"] for s in self.sources}
         for c in self.clips.values():
             if (c["origin"] == "detected" and not c["edited"] and not c.get("story_original")
                     and c.get("anchor") is not None
-                    and c["end"] - c["start"] > MAX_CLIP and c["source_id"] in durations):
+                    and c["end"] - c["start"] > STRONG_MAX_CLIP and c["source_id"] in durations):
                 c["start"], c["end"] = fit_window(c["start"], c["end"], c["anchor"], durations[c["source_id"]])
             plan = c.get("plan")
             if isinstance(plan, dict):

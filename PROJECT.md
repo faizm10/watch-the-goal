@@ -338,7 +338,11 @@ automatic links include evidence frames and the original fragment records.
 Video u/v are normalized camera coordinates. Pitch x/y are metres
 from top left. Confidence is a detector score or null. Missing IDs are
 absent. Provider observations have unspecified visibility. Reviewed positions
-count, interpolated balls do not. See [replay research and contract](docs/REPLAY.md).
+count, interpolated balls do not. The ball is looked for in the whole frame
+and three close-up crops, then `replay/ball.py` drops flat shapes and candidates that stay
+put on the ground or on screen for 5 s and picks the strongest that is left.
+If a replay's `preview.mp4` is gone, the page says so and plays the tracks
+without it; importing the recording again makes a new replay. See [replay research and contract](docs/REPLAY.md).
 
 Ground rules the code is written to:
 
@@ -492,8 +496,10 @@ against themselves.
    (smoothed motion ≥ 1.3× the recording median), the start walks back to
    where the surge began, at most 11 s before the moment. Every suggested
    clip is **5 to 15 s**. Past 15 s the reaction is cut first, then buildup
-   beyond 10 s. Overlapping moments merge only if the result stays within
-   15 s; otherwise the later one starts where the first ends.
+   beyond 10 s. The few strongest moments (strength 5 or more, and among the
+   strongest 10% of the cap or the top 3) get **18 s before** and run up to
+   **25 s**. Overlapping moments merge only if the result stays within the
+   limit; otherwise the later one starts where the first ends.
 6. Ordered by strength (how many kinds of evidence agree, and how strongly).
    With a player detector, the strongest 3× as many as will be kept are
    re-checked.
@@ -502,7 +508,8 @@ against themselves.
    keeping the better rank and both sets of reasons.
 
 Constants in `detect.py`: `PRE_ROLL = 10`, `POST_ROLL = 4`, `MIN_CLIP = 5`,
-`MAX_CLIP = 15`, `CLUSTER_WINDOW = 6`, `MERGE_GAP = 1`.
+`MAX_CLIP = 15`, `STRONG = 5`, `STRONG_BUILDUP = 8`, `STRONG_MAX_CLIP = 25`,
+`CLUSTER_WINDOW = 6`, `MERGE_GAP = 1`.
 
 Short clips skip all of this. The detector only suggests a trim on a short
 clip, and only from audio or goal-box evidence. Handheld pan and zoom make
@@ -529,7 +536,7 @@ spread over the file to learn what is usual.
 - **Players near a goal**: feet (bottom centre of the box) inside the marked
   goal box widened by half its size on every side. Added when the peak is
   at least 2 and at least 2 above usual. Strengthens the moment and can
-  stretch the end (giving up buildup to stay within 15 s).
+  stretch the end (giving up buildup to stay within the clip's limit).
 - **Bunch**: most people within two body heights of any one person. Added
   when the peak is at least 4 and at least 3 above usual.
 - **Lens blocked**: a person taller than 35% of the frame covering at least
@@ -923,6 +930,9 @@ the same form so the commit on main links back. See `AGENTS.md`.
   accuracy has not been established. Re-identification is match-local.
   Occlusions, motion blur, overlapping games, reused numbers and similar kits
   cause false links and fragmentation. Check OCR and joins before analysis.
+  The ball is missing from most samples (found in 30% of one full match),
+  can belong to a neighbouring pitch, and a ball that lies still for 5 s
+  or more can be taken for an object beside the pitch.
   Full results load in memory. Reduced sampling can miss fast actions.
   Interceptions, recoveries and support runs are proximity heuristics.
 - Highlight suggestions come from sound and motion. The optional detector finds people,
@@ -952,6 +962,16 @@ optional YOLOX / RF-DETR and Ollama review.
 
 **Unreleased** (after 0.1.0):
 
+- Match replay finds the ball far more often: close-up crops plus a check
+  that drops bags, markers and other things that never move. Detection takes
+  three to four times as long. Earlier replays keep their old tracks until the
+  recording is imported again.
+- The few strongest suggestions keep 18 s of buildup and run up to 25 s, so a
+  goal keeps the attack that led to it. The rest stay 5 to 15 s.
+- A replay whose video file is missing says so and still plays its tracks.
+  Importing that recording again no longer reopens the broken replay.
+- Clips that sit close together on a zoomed-out timeline no longer cover
+  each other, so each one can be clicked.
 - Follow mode shows observed spans on the timeline and distinguishes
   predicted jersey numbers from track IDs. Tighter motion gates and partial
   digit handling reduce switches near the sideline.

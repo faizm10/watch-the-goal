@@ -19,6 +19,34 @@ function spanPct(s, len) {
   const [a, b] = viewOf(s);
   return (len / (b - a)) * 100;
 }
+// Zoomed out, a clip can be narrower than a click. Give every block a few
+// pixels of its own, moving close neighbours along instead of covering them.
+const MIN_BLOCK = 6;
+function spreadBlocks(bar, s) {
+  const width = bar.clientWidth;
+  if (!width) return;
+  const shown = [...bar.querySelectorAll(".block")].map((el) => {
+    const c = clipById(el.dataset.clip);
+    const start = (pct(s, c.start) / 100) * width, end = (pct(s, c.end) / 100) * width;
+    return { el, start, end, left: start };
+  }).filter((b) => b.end > 0 && b.start < width);
+  shown.forEach((b, i) => {
+    if (i) b.left = Math.max(b.start, shown[i - 1].left + MIN_BLOCK);
+  });
+  let limit = width;
+  for (const b of [...shown].reverse()) {
+    b.left = Math.min(b.left, limit - MIN_BLOCK);
+    limit = b.left;
+  }
+  shown.forEach((b, i) => {
+    const next = shown[i + 1];
+    let right = Math.max(b.end, b.left + MIN_BLOCK);
+    // Clips that really overlap in time still look like it.
+    if (next && b.end <= next.start) right = Math.min(right, next.left);
+    b.el.style.left = `${(b.left / width) * 100}%`;
+    b.el.style.width = `${((right - b.left) / width) * 100}%`;
+  });
+}
 function timeAt(s, bar, clientX) {
   const r = bar.getBoundingClientRect();
   const [a, b] = viewOf(s);

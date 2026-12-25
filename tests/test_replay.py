@@ -188,6 +188,9 @@ def test_checkpoint_resume_skips_saved_detections(media, tmp_path):
             self.calls += 1
             return np.array([[10, 15, 30, 70, 0.8]]), np.zeros((0, 5))
 
+        def detect_balls(self, image):
+            return np.zeros((0, 5))
+
     video = extract.prepare(
         tmp_path_with_video(tmp_path, media), dict(start=0, seconds=2), lambda *_: None
     )
@@ -207,6 +210,19 @@ def test_checkpoint_resume_skips_saved_detections(media, tmp_path):
 def tmp_path_with_video(folder, media):
     (folder / "source.mp4").write_bytes(media["timecode"].read_bytes())
     return folder
+
+
+def test_same_recording_is_analysed_again_when_the_video_is_gone(tmp_path):
+    jobs = ReplayJobs(tmp_path)
+    jobs.retry = lambda key: jobs.jobs[key]  # don't process
+    spec = dict(model="yolox", sha256="x", start=0, seconds=5)
+    old = jobs.enqueue(spec)
+    old["status"] = "ready"
+    (jobs.root / old["id"] / "preview.mp4").touch()
+    assert jobs.enqueue(spec) is old
+    (jobs.root / old["id"] / "preview.mp4").unlink()
+    assert jobs.enqueue(spec)["id"] != old["id"]
+    assert old["id"] in jobs.jobs
 
 
 def test_upload_validation_and_interruption(tmp_path):
